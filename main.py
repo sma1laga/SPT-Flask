@@ -146,6 +146,9 @@ SITE_BASE_URL = os.getenv(
     "SITE_BASE_URL", "https://lms-spt.e-technik.uni-erlangen.de"
 ).rstrip("/")
 
+# Winter look of the top bar; set to False when the season is over.
+WINTER_THEME = True
+
 
 
 def create_app():
@@ -214,6 +217,11 @@ def create_app():
         body = f"User-agent: *\nAllow: /\nSitemap: {sitemap_url}\n"
         return current_app.response_class(body, mimetype="text/plain")
     
+    @app.context_processor
+    def inject_winter_theme():
+        """Tell base.html whether the top bar wears its winter look."""
+        return {"winter_theme": WINTER_THEME}
+
     @app.context_processor
     def inject_demos_sidebar():
         """Expose demo metadata for building the section-aware demo sidebar."""

@@ -31,6 +31,9 @@
   <link rel="preload" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap"></noscript>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {% if winter_theme %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/winter.css') }}">
+  {% endif %}
   {% if request.path.startswith('/demos') %}
   <link rel="preload" href="{{ url_for('static', filename='css/demos.css') }}" as="style" onload="this.onload=null;this.rel='stylesheet'">
   <noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/demos.css') }}"></noscript>
@@ -92,6 +95,9 @@
 
   <!-- Header Script (navigation & dark‐mode) -->
   <script defer src="{{ url_for('static', filename='js/header.js') }}"></script>
+  {% if winter_theme %}
+  <script defer src="{{ url_for('static', filename='js/winter.js') }}"></script>
+  {% endif %}
   <script defer src="{{ url_for('static', filename='js/conditional-loaders.js') }}" data-tooltip-css="{{ url_for('static', filename='css/tooltips.css') }}" data-tooltip-js="{{ url_for('static', filename='js/tooltips.js') }}"></script>
   {% block extra_js %}{% endblock %}
 </head>
@@ -109,7 +115,7 @@
 <body{% if body_classes %} class="{{ body_classes | join(' ') }}"{% endif %}>
   <div class="outer-wrapper">
     <!-- HEADER -->
-    <div class="header">
+    <div class="header{% if winter_theme %} winter-header{% endif %}">
       <div class="header-container">
         <div class="logo">
           <a href="{{ url_for('home') }}">

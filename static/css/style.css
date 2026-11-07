@@ -1029,6 +1029,14 @@ body.dark-mode .header .main-nav ul li button {
   background: rgba(37, 99, 235, 0.2);
   color: var(--header-text);
 }
+body.dark-mode .header .main-nav ul li a:hover,
+body.dark-mode .header .main-nav ul li button:hover {
+  background: var(--header-pill-hover);
+}
+body.dark-mode .header .main-nav ul li a.is-active {
+  background: var(--header-pill-active);
+  border-color: transparent;
+}
 
 body.dark-mode .toggle-tabs button {
   background: #1f2c45;
