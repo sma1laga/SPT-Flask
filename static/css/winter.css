@@ -4,7 +4,7 @@
 .winter-header {
   --header-bg: linear-gradient(180deg, #081130 0%, #0f2149 55%, #1b3b73 100%);
   --header-highlight: none;
-  --header-border: transparent;
+  --header-border: #dbe8f8; /* The snow colour: the 1px border would show a dark line at 150% display scale. */
 }
 
 .winter-canvas {

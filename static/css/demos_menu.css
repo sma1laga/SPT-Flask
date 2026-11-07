@@ -414,6 +414,9 @@ body.dark-mode .demo-card{ background: rgba(255,255,255,0.08); }
   color: var(--lecture-accent, #0B5ED7);
   flex: 0 0 auto;
 }
+body.dark-mode .demo-icon{
+  color: color-mix(in srgb, var(--lecture-accent, #0B5ED7) 60%, #ffffff);
+}
 
 .demo-text{ min-width: 0; }
 .demo-title{

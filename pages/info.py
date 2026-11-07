@@ -76,6 +76,17 @@ def privacy():
 def news():
     releases = [
         # Default template with: version / codename / date / whats the acctual update (highlights)
+         {
+             "version": "1.5.1",
+             "codename": "Winter Edition",
+             "date": "November 7, 2026",
+             "highlights": [
+                 "Winter look for the top bar: night sky, snow and a passing sleigh, with a small pause switch in the corner",
+                 "Every demo in the library now has its own icon",
+                 "Icons are back across the site: Font Awesome had stopped loading",
+                 "The active page and hover effects are visible again in the dark mode navigation",
+             ],
+         },
          { 
              "version": "1.2.1",
              "codename": "Statistical Signal Processing Demos",

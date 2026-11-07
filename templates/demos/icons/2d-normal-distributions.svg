@@ -1,0 +1,7 @@
+<svg class="demo-glyph" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="rotate(-35 16 16)">
+  <ellipse cx="16" cy="16" rx="13" ry="7.4" opacity=".45"/>
+  <ellipse cx="16" cy="16" rx="8.6" ry="4.8" opacity=".75"/>
+  <ellipse cx="16" cy="16" rx="4.2" ry="2.3" fill="currentColor" stroke="none"/>
+  </g>
+</svg>

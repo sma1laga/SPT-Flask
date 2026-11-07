@@ -108,7 +108,7 @@
                       data-demo-search="{{ (lecture ~ ' ' ~ section ~ ' ' ~ d.title ~ ' ' ~ d.title_desc) | lower }}">
                       <div class="demo-main">
                         <div class="demo-icon" aria-hidden="true">
-                          <i class="fa-solid fa-square-root-variable"></i>
+                          {% include ['demos/icons/' ~ d.slug ~ '.svg', 'demos/icons/default.svg'] %}
                         </div>
                         <div class="demo-text">
                           <div class="demo-tags">

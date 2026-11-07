@@ -1,0 +1,12 @@
+<svg class="demo-glyph" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M2.5 10H7"/>
+  <circle cx="10" cy="10" r="3"/>
+  <path d="M10 8.3v3.400M8.3 10h3.400" stroke-width="1.4"/>
+  <path d="M13 10H29"/>
+  <path d="M26.4 8.2L29 10L26.4 11.8"/>
+  <circle cx="23" cy="10" r="1.7" fill="currentColor" stroke="none"/>
+  <path d="M23 10V24H19.5"/>
+  <rect x="13" y="20.5" width="6.5" height="7" rx="1.5"/>
+  <path d="M13 24H10V13.8"/>
+  <path d="M8.4 15.9L10 13.6L11.6 15.9"/>
+</svg>

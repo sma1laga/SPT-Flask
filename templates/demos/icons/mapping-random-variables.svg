@@ -1,0 +1,6 @@
+<svg class="demo-glyph" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M5 4V26H28.5" opacity=".4" stroke-width="1.3"/>
+  <path d="M20 26V17.5H5" opacity=".5" stroke-width="1.3" stroke-dasharray="2 2.6"/>
+  <path d="M6 25 6.8 25 7.5 25 8.2 24.9 9 24.8 9.8 24.6 10.5 24.5 11.2 24.2 12 23.9 12.8 23.6 13.5 23.2 14.2 22.8 15 22.3 15.8 21.7 16.5 21.1 17.2 20.5 18 19.8 18.8 19 19.5 18.1 20.2 17.2 21 16.2 21.8 15.2 22.5 14.1 23.2 12.9 24 11.7 24.8 10.4 25.5 9 26.2 7.5 27 6"/>
+  <circle cx="20" cy="17.5" r="2" fill="currentColor" stroke="none"/>
+</svg>
