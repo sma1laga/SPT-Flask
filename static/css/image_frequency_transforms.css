@@ -1,0 +1,45 @@
+.image-transforms { max-width: 1800px; margin: auto; }
+.image-transforms [hidden] { display: none !important; }
+.image-transforms .card, .image-transforms figure, .image-transforms img,
+.image-transforms button, .image-transforms select { transition: none !important; animation: none !important; transform: none !important; }
+.image-transforms .card:hover, .image-transforms figure:hover, .image-transforms img:hover,
+.image-transforms button:hover, .image-transforms select:hover { transform: none !important; scale: none !important; translate: none !important; }
+.image-transforms h1 { margin: 0 0 6px; }
+.ift-intro { margin: 0 0 16px; }
+.image-transforms .ift-workspace { display: grid; grid-template-columns: minmax(240px, 280px) minmax(0, 1fr); gap: 24px; align-items: start; padding: 18px; }
+.ift-controls { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ift-workspace > .ift-controls { position: sticky; top: 12px; }
+.ift-controls h2, .ift-results h2 { margin: 0 0 8px; font-size: 1.2rem; }
+.ift-controls label { display: flex; flex-direction: column; gap: 6px; }
+.ift-controls select, .ift-controls input { width: 100%; min-width: 0; box-sizing: border-box; }
+.ift-slider-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ift-slider-heading > span { display: inline; min-width: 0; }
+.ift-slider-heading output { display: inline; flex-shrink: 0; width: auto; font-variant-numeric: tabular-nums; }
+.ift-model { padding: 16px; border: 1px solid var(--demo-card-border, rgba(128,128,128,.35)); border-radius: 8px; }
+.ift-model h3, .ift-energy-panel h3 { margin: 0 0 8px; font-size: 1rem; }
+.ift-model p, .ift-mask-panel p, .ift-energy-panel p { font-size: .88rem; line-height: 1.5; margin: 8px 0; }
+.ift-model p { overflow: visible; overflow-wrap: break-word; }
+.ift-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ift-presets button { font-size: .85rem; padding: 8px; white-space: normal; }
+#ift-square-help { margin: -6px 0 0; font-size: .85rem; }
+#ift-status { margin: 0; font-size: .85rem; overflow-wrap: anywhere; }
+.ift-results { min-width: 0; }
+.ift-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; }
+.ift-grid figure, .ift-mask-panel { margin: 0; min-width: 0; text-align: center; display: flex; flex-direction: column; align-items: center; }
+.ift-grid figcaption, .ift-mask-panel figcaption { font-size: .95rem; font-weight: 600; margin-bottom: 8px; }
+.ift-grid img { display: block; width: 100%; max-height: clamp(270px, 36vh, 480px); aspect-ratio: 1; object-fit: contain; border-radius: 5px; }
+#ift-mask { display: block; width: 100%; max-width: 250px; height: auto; aspect-ratio: 1; cursor: crosshair; image-rendering: pixelated; border-radius: 4px; }
+#ift-frequency-energy { image-rendering: pixelated; }
+#ift-selection { font-size: .8rem; margin-top: 6px; }
+.ift-energy-panel { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--demo-card-border, rgba(128,128,128,.35)); }
+#ift-energy { width: min(100%, 720px); display: block; margin: auto; }
+.ift-metrics { display: flex; gap: 24px; flex-wrap: wrap; margin-bottom: 12px; }
+.ift-metrics p { margin: 0; font-size: .9rem; }
+.ift-metrics strong { margin-left: 6px; font-size: 1.1rem; }
+.image-transforms .ift-theory { margin-top: 24px; padding: 24px; }
+.ift-theory h2 { margin: 0 0 16px; }
+.ift-theory details { padding: 16px 20px; margin: 10px 0; border: 1px solid var(--demo-card-border, rgba(128,128,128,.35)); border-radius: 8px; }
+.ift-theory summary { cursor: pointer; font-weight: 600; line-height: 1.5; }
+.ift-theory p { margin: 14px 0 4px; line-height: 1.7; overflow-x: auto; }
+@media (max-width: 900px) { .image-transforms .ift-workspace { grid-template-columns: 1fr; } .ift-workspace > .ift-controls { position: static; } .ift-grid img { max-height: 440px; } }
+@media (max-width: 560px) { .image-transforms .ift-workspace, .image-transforms .ift-theory { padding: 12px; } .ift-grid { gap: 10px; } .ift-grid figcaption { font-size: .85rem; } .ift-grid img { max-height: none; } .ift-theory details { padding: 12px; } }
