@@ -78,6 +78,7 @@ from pages.demos.bandpass import demos_bandpass_bp
 from pages.demos.stability_feedback import stability_feedback_bp
 from pages.demos.sampling import sampling_bp
 #VL IVC
+from pages.demos.image_frequency_transforms import image_frequency_transforms_bp
 from pages.demos.compression import demos_compression_bp
 from pages.demos.huffman import demos_huffman_bp
 from pages.demos.lloyd_max import demos_lloyd_max_bp
@@ -336,6 +337,7 @@ def create_app():
     app.register_blueprint(stability_feedback_bp, url_prefix="/demos/stability-feedback")
     app.register_blueprint(sampling_bp, url_prefix="/demos/sampling")
     # IVC 
+    app.register_blueprint(image_frequency_transforms_bp, url_prefix="/demos/image-frequency-transforms")
     app.register_blueprint(demos_compression_bp, url_prefix="/demos/compression")
     app.register_blueprint(demos_huffman_bp, url_prefix="/demos/huffman")
     app.register_blueprint(demos_lloyd_max_bp, url_prefix="/demos/lloyd-max")
