@@ -130,3 +130,5 @@ contact.log
 
 # environment variables
 .env
+
+.vscode/
