@@ -3,13 +3,13 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/image_frequency_transforms.css') }}">
 {% endblock %}
 {% block content %}
-<div class="image-transforms" data-requires-mathjax="true">
+<div class="image-transforms" data-requires-mathjax="true" data-update-url="{{ url_for('image_frequency_transforms.update') }}">
   <h1>Image Frequency Transforms</h1>
-  <p class="ift-intro">The 2D Fourier transform reveals how noise and blur affect an image’s spatial frequencies. The block-based DCT shows how selected frequency components can reconstruct an image.</p>
+  <p class="ift-intro">What happens to spatial frequencies when an image is blurred or corrupted by noise? Explore the 2D Fourier transform, then use the block-based DCT to reconstruct an image from selected frequencies. Hover over either the reconstructed image or the tiled DCT coefficients to compare corresponding blocks.</p>
   <div class="card ift-workspace">
     <aside class="ift-controls" aria-label="Transform settings">
       <h2>Settings</h2>
-      <label>Image <select id="ift-image"><option value="peppers">Peppers</option><option value="pirate">Pirate</option></select></label>
+      <label>Image <select id="ift-image"><option value="peppers">Peppers</option><option value="pirate">Pirate</option><optgroup label="Illustrative Patterns">{% for name, title in generated_images.items() %}<option value="{{ name }}">{{ title }}</option>{% endfor %}</optgroup></select></label>
       <label>Transform <select id="ift-mode"><option value="dft">2D Fourier Transform</option><option value="dct">Block-Based DCT</option></select></label>
       <div id="ift-dft-controls" class="ift-controls">
         <label class="ift-slider-label"><span class="ift-slider-heading"><span>Noise Intensity \(\sigma_n\)</span><output id="ift-noise-value">0</output></span>
@@ -63,31 +63,80 @@
         <div class="ift-metrics"><p>Retained Energy <strong><output id="ift-retained">—</output></strong></p><p>PSNR <strong><output id="ift-psnr">—</output></strong></p></div>
         <div class="ift-grid ift-dct-grid">
           <figure><figcaption>Original Image</figcaption><img id="ift-dct-original" alt="Original grayscale image"></figure>
-          <figure><figcaption>Reconstructed Image</figcaption><div class="ift-image-frame"><img id="ift-reconstruction" alt="Reconstructed image"><svg id="ift-reconstruction-overlay" aria-hidden="true"><rect id="ift-reconstruction-block" fill="#ffcf33" fill-opacity="0.12" stroke="#ffcf33" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg></div></figure>
-          <figure><figcaption>Block DCT Coefficients</figcaption><img id="ift-coefficients" alt="Tiled block DCT magnitudes; hover to inspect the reconstructed block, click a block to select its significant coefficients"></figure>
+          <figure><figcaption>Reconstructed Image</figcaption><div class="ift-image-frame"><img id="ift-reconstruction" alt="Reconstructed image; hover to inspect the corresponding DCT block"><svg id="ift-reconstruction-overlay" aria-hidden="true"><rect id="ift-reconstruction-block" fill="#ffcf33" fill-opacity="0.12" stroke="#ffcf33" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg></div></figure>
+          <figure><figcaption>Block DCT Coefficients</figcaption><div class="ift-image-frame"><img id="ift-coefficients" alt="Tiled block DCT magnitudes; hover to inspect both blocks, click to select significant coefficients"><svg id="ift-coefficients-overlay" aria-hidden="true"><rect id="ift-coefficients-block" fill="#ffcf33" fill-opacity="0.12" stroke="#ffcf33" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg></div></figure>
           <figure><figcaption>Coefficient Energy</figcaption><img id="ift-frequency-energy" alt="Aggregated energy by DCT index"></figure>
         </div>
       </section>
     </div>
   </div>
   <section class="card ift-theory">
-    <h2>Understanding image frequency transforms</h2>
-    <details><summary>What does a 2D Fourier transform show?</summary>
-      <p>An image \(x[k_1,k_2]\) is a discrete signal in two spatial dimensions. The DFT represents it as a sum of complex exponentials:</p>
-      <p>\[X[\mu_1,\mu_2]=\sum_{k_1=0}^{N_1-1}\sum_{k_2=0}^{N_2-1}x[k_1,k_2]e^{-j2\pi(\mu_1 k_1/N_1+\mu_2 k_2/N_2)}\]</p>
-      <p>After shifting the spectrum, the center represents zero spatial frequency (DC), proportional to the mean intensity. Slow variations lie near the center, while edges and fine textures contribute higher frequencies. Horizontal frequency varies along image columns and vertical frequency along rows. The display shows magnitude, not phase; both are needed for exact inverse transformation.</p>
+    <h2>Frequently Asked Questions</h2>
+    <details><summary>What Does a 2D Fourier Transform Show?</summary>
+      <p>How can you tell the direction and spacing of stripes without looking at the image itself? The 2D DFT expresses an image as a sum of complex exponentials:</p>
+      <p>\[X[k_1,k_2]=\sum_{n_1=0}^{N_1-1}\sum_{n_2=0}^{N_2-1}x[n_1,n_2]e^{-j2\pi(k_1n_1/N_1+k_2n_2/N_2)}\]</p>
+      {% for example in faq.gratings %}
+      <div class="ift-faq-example"><h3>{{ example.label }}</h3><div class="ift-faq-pair">
+        <figure><img src="{{ example.image }}" alt="{{ example.label }}"><figcaption>Image</figcaption></figure>
+        <figure><img src="{{ example.spectrum }}" alt="Fourier spectrum of {{ example.label }}"><figcaption>Fourier Spectrum</figcaption></figure>
+      </div></div>
+      {% endfor %}
+      <p>DC lies at the center. Vertical stripes vary along columns, giving peaks on the horizontal frequency axis; horizontal stripes give vertical peaks. Diagonal stripes give diagonal peaks. Finer stripes move the peaks farther from the center. Real images have conjugate-symmetric spectra; the magnitude alone cannot reconstruct the image without phase.</p>
+      <p>The grayscale spectrum uses \(255\log(1+|X|)/\log(1+255N_1N_2)\), a fixed reference for 8-bit images of the same size.</p>
+      <p><strong>Try It:</strong> Compare the spectra of Peppers and Pirate. Look for directional structures and fine details.</p>
     </details>
-    <details><summary>How are noise and blur applied?</summary>
-      <p>Let \(\mathbf k=(k_1,k_2)\) and let \(x[\mathbf k]\) be the original grayscale image. First the image is convolved with a normalized discrete Gaussian kernel:</p>
-      <p>\[h_{\sigma_b}[\mathbf k]=\frac{e^{-\|\mathbf k\|^2/(2\sigma_b^2)}}{\sum_{\mathbf l\in\mathcal S}e^{-\|\mathbf l\|^2/(2\sigma_b^2)}}\quad(\mathbf k\in\mathcal S)\]</p>
-      <p>The implementation uses separable, truncated Gaussian filtering with reflected boundaries. At \(\sigma_b=0\), the kernel is the unit impulse. Larger \(\sigma_b\) averages over a wider neighborhood and removes fine detail.</p>
-      <p>Next independent standard normal samples \(z[\mathbf k]\) are scaled by the noise standard deviation:</p>
-      <p>\[n[\mathbf k]=\sigma_n z[\mathbf k],\qquad \operatorname{Var}(n[\mathbf k])=\sigma_n^2\]</p>
-      <p>Finally, the displayed image is limited to valid grayscale intensities (0–255). The random samples are fixed while moving the sliders. Before clipping, the ideal circular-convolution model gives \(Y=HX+N\): blur attenuates high spatial frequencies and white noise contributes approximately flat expected spectral power. Reflected boundaries and clipping mean this equality is not exact for the displayed image.</p>
+    <details><summary>How Do Noise and Blur Change Spatial Frequencies?</summary>
+      <p>Blur suppresses fine spatial detail; noise introduces random variations. Compare the same image in each case.</p>
+      {% for example in faq.effects %}
+      <div class="ift-faq-example"><h3>{{ example.label }}</h3><div class="ift-faq-pair">
+        <figure><img src="{{ example.image }}" alt="{{ example.label }} image"><figcaption>Image</figcaption></figure>
+        <figure><img src="{{ example.spectrum }}" alt="{{ example.label }} Fourier spectrum"><figcaption>Fourier Spectrum</figcaption></figure>
+      </div></div>
+      {% endfor %}
+      <p>First, the image is convolved with a normalized Gaussian kernel:</p>
+      <p>\[h_{\sigma_b}[\mathbf n]=\frac{e^{-\|\mathbf n\|^2/(2\sigma_b^2)}}{\sum_{\mathbf l\in\mathcal S}e^{-\|\mathbf l\|^2/(2\sigma_b^2)}}\]</p>
+      <p>Here \(\mathcal S\) is the truncated kernel support. The blur uses reflected boundaries; \(\sigma_b=0\) leaves the image unchanged. Then independent standard normal samples are scaled by \(\sigma_n\):</p>
+      <p>\[\operatorname{Var}(\sigma_n z[\mathbf n])=\sigma_n^2\]</p>
+      <p>The samples stay fixed as the noise slider changes. The final image is clipped to 0–255 and rounded to integer intensities before taking its DFT. Before clipping and rounding, the ideal circular-convolution model gives \(Y=HX+N\). Reflection at boundaries also differs from circular convolution, so this relation is not exact for the displayed image. White noise adds approximately flat expected spectral power.</p>
+      <p><strong>Try It:</strong> Increase blur until fine texture disappears, then increase noise. Notice how high-frequency energy returns even though the original details do not.</p>
     </details>
-    <details><summary>What is energy compactness?</summary><p>By Parseval's theorem, spectral energy is proportional to spatial-domain energy. The graph shows the fraction inside a centered square \(\mathcal R\):</p><p>\[\eta(\mathcal R)=\frac{\sum_{(\mu_1,\mu_2)\in\mathcal R}|X[\mu_1,\mu_2]|^2}{\sum_{\mu_1,\mu_2}|X[\mu_1,\mu_2]|^2}\]</p><p>A steep initial rise means energy is concentrated at low frequencies. DC is included, so the mean brightness can dominate the curve.</p></details>
-    <details><summary>How does the block DCT work?</summary><p>Each \(N\times N\) block \(\mathbf X\) is transformed independently using orthonormal cosine basis functions: \(\mathbf Y=\mathbf A\mathbf X\mathbf A^T\), where</p><p>\[A_{\mu,k}=\alpha_\mu\cos\left(\frac{\pi(2k+1)\mu}{2N}\right),\quad \alpha_0=1/\sqrt N,\quad \alpha_{\mu>0}=\sqrt{2/N}\]</p><p>The upper-left coefficient is DC; moving right increases horizontal frequency, moving down increases vertical frequency. Unlike the Fourier spectrum, DC is not shifted to the center.</p></details>
-    <details><summary>What happens when coefficients are discarded?</summary><p>The square slider keeps the coefficients with both frequency indices smaller than L, from zero coefficients to the entire block. The same binary mask \(\mathbf M\) is applied to each block, giving \(\widehat{\mathbf X}=\mathbf A^T(\mathbf M\odot\mathbf Y)\mathbf A\). All coefficients recover the original up to numerical precision. DC alone produces a constant mean intensity in each block. Keeping low frequencies preserves smooth structure but loses fine detail. Larger blocks change the spatial extent of each basis function. Try DC only at different block sizes to see blocking artifacts.</p><p>The tiled DCT image shows log magnitudes for individual blocks; hover over a block to see its reconstruction with the selected coefficients. Click a block to keep its DC coefficient and AC coefficients whose magnitude is at least 10% of that block’s largest AC magnitude, excluding numerical residuals. The resulting mask is applied to every block; a constant block selects only DC. The coefficient-energy image sums squared coefficients at each index across all blocks and displays the log of their root-sum-square magnitude. Retained energy includes any edge padding. PSNR is computed on the displayed 8-bit reconstruction over the original image extent: \(\mathrm{PSNR}=10\log_{10}(255^2/\mathrm{MSE})\), where MSE is the mean squared pixel error. Identical images have infinite PSNR. This is coefficient selection, not a complete JPEG encoder: no quantization or entropy coding is performed.</p></details>
+    <details><summary>What Is Energy Compactness?</summary>
+      <p>How much of the image's energy lies near zero spatial frequency? By Parseval's theorem, the fraction of spectral energy in a centered region \(\mathcal R\) is also a fraction of spatial-domain energy:</p>
+      <p>\[\eta(\mathcal R)=\frac{\sum_{(k_1,k_2)\in\mathcal R}|X[k_1,k_2]|^2}{\sum_{k_1,k_2}|X[k_1,k_2]|^2}\]</p>
+      <div class="ift-faq-samples">
+        {% for region in faq.regions %}
+        <figure><div class="ift-faq-region"><img src="{{ faq.effects[0].spectrum }}" alt="Fourier spectrum with {{ region.width }} percent region"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="{{ region.start }}" y="{{ region.start }}" width="{{ region.extent }}" height="{{ region.extent }}" fill="#ffcf33" fill-opacity=".12" stroke="#ffcf33" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg></div><figcaption>{{ region.width }}% Width<br>{{ region.energy }}% Energy</figcaption></figure>
+        {% endfor %}
+      </div>
+      <p>A steep initial rise means the image's energy is concentrated at low frequencies. At zero width the region still includes the DC bin, so mean brightness can dominate the energy fraction.</p>
+      <p><strong>Try It:</strong> Hover along the energy curve to see which frequency bins contribute. Compare a blurred image with a noisy image.</p>
+    </details>
+    <details><summary>How Does the Block DCT Work?</summary>
+      <p>Instead of transforming the whole image at once, the DCT represents each \(N\times N\) block \(\mathbf X\) as a weighted sum of cosine patterns, with \(\mathbf Y=\mathbf D_N\mathbf X\mathbf D_N^T\).</p>
+      <p>\[(D_N)_{k,n}=\alpha_k\cos\left(\frac{\pi(2n+1)k}{2N}\right)\]</p>
+      <p>\[\alpha_0=1/\sqrt N,\qquad \alpha_{k>0}=\sqrt{2/N}\]</p>
+      <div class="ift-faq-samples">
+        {% for example in faq.basis %}<figure><img src="{{ example.image }}" alt="DCT basis {{ example.label }}"><figcaption>{{ example.label }}</figcaption></figure>{% endfor %}
+      </div>
+      <p>The basis indices above are (vertical, horizontal). The upper-left coefficient is DC; moving right increases horizontal frequency, and moving down increases vertical frequency. The patterns use a signed grayscale mapping with mid-gray at zero, scaled separately to make their structure visible.</p>
+      <p><strong>Try It:</strong> Hover over the coefficient mask to see the cosine pattern of each frequency. Hover over the reconstructed image or tiled DCT image to inspect the corresponding pair of blocks.</p>
+    </details>
+    <details><summary>What Happens When Coefficients Are Discarded?</summary>
+      <p>The same binary mask \(\mathbf M\) is applied to every block. The inverse DCT reconstructs the image using only the selected frequencies:</p>
+      <p>\[\widehat{\mathbf X}=\mathbf D_N^T(\mathbf M\odot\mathbf Y)\mathbf D_N\]</p>
+      {% for example in faq.reconstructions %}
+      <div class="ift-faq-example"><h3>{{ example.label }}</h3><div class="ift-faq-pair">
+        <figure><img src="{{ faq.effects[0].image }}" alt="Original example image"><figcaption>Original Image</figcaption></figure>
+        <figure><img src="{{ example.image }}" alt="Reconstructed image"><figcaption>Reconstructed Image</figcaption></figure>
+      </div></div>
+      {% endfor %}
+      <p>DC alone gives the mean intensity of each block, producing visible block boundaries. Keeping more low frequencies restores smooth variation and eventually fine texture. Keeping every coefficient reconstructs the image up to numerical precision.</p>
+      <p>Click a block in the tiled DCT image to keep its DC coefficient and AC coefficients with magnitude at least 10% of its largest AC magnitude, excluding numerical residuals. The resulting mask applies to all blocks, not just the clicked block.</p>
+      <p>Coefficient Energy displays the log of the root-sum-square magnitude at each frequency index across blocks. Retained Energy uses squared coefficients, including edge padding. PSNR measures the error of the displayed 8-bit reconstruction on the original image extent:</p>
+      <p>\[\mathrm{PSNR}=10\log_{10}(255^2/\mathrm{MSE})\]</p>
+      <p>Identical images have infinite PSNR. This is coefficient selection, not a complete JPEG encoder: no quantization or entropy coding is performed.</p>
+      <p><strong>Try It:</strong> Select DC Only and change the block size. Then grow the square selection and observe which details return.</p>
+    </details>
   </section>
   <dialog id="ift-mask-editor" aria-labelledby="ift-editor-title">
     <header class="ift-editor-header">
@@ -102,416 +151,12 @@
     <output id="ift-editor-selection"></output>
   </dialog>
   <canvas id="ift-basis" class="ift-hover-preview" width="128" height="128" aria-hidden="true" hidden></canvas>
-  <canvas id="ift-block-preview" class="ift-hover-preview" width="128" height="128" aria-hidden="true" hidden></canvas>
+  <div id="ift-block-preview" class="ift-block-preview" aria-hidden="true" hidden>
+    <figure><canvas id="ift-coefficient-preview" width="8" height="8"></canvas><figcaption>DCT Block</figcaption></figure>
+    <figure><canvas id="ift-reconstruction-preview" width="8" height="8"></canvas><figcaption>Reconstructed Patch</figcaption></figure>
+  </div>
 </div>
-<script>
-(() => {
-  const el = id => document.getElementById(`ift-${id}`);
-  const canvas = el('mask');
-  let size = Number(el('size').value), mask, cursor = [0, 0], timer, version = 0, busy = false, pending = false;
-  function selectSquare(length) {
-    mask = Array.from({length: size}, (_, y) => Array.from({length: size}, (_, x) =>
-      Number(x < length && y < length)));
-    drawMask();
-  }
-  function preset(kind) {
-    selectSquare({all: size, dc: 1, low: size / 4, none: 0}[kind]);
-  }
-  // Render the separable cosine basis locally; no server request on hover.
-  const basis = el('basis'), basisCtx = basis.getContext('2d');
-  const editor = el('mask-editor'), overview = el('editor-overview'), detail = el('editor-detail');
-  const detailSize = 16;
-  let atlas, atlasSize = 0, hovered = null, region = [0, 0];
-  const blockPreview = el('block-preview');
-  let blockHovered = null, renderedDctSize = 0, blockSelection = null;
-  document.body.append(basis, blockPreview);
-  function configureMask() {
-    el('enlarge-mask').hidden = size <= 16;
-    el('mask-help').textContent = size <= 16 ? 'Click a cell to toggle' : 'Click to enlarge and edit';
-    hideBasis();
-  }
-  function cosine(index, pixel) {
-    return Math.cos(Math.PI * (2 * pixel + 1) * index / (2 * size));
-  }
-  function drawBasis(context, u, v, left, top, width) {
-    const step = width / size;
-    for (let y = 0; y < size; y++) {
-      const cy = cosine(u, y);
-      for (let x = 0; x < size; x++) {
-        const gray = Math.round(127.5 * (1 + cy * cosine(v, x)));
-        context.fillStyle = `rgb(${gray},${gray},${gray})`;
-        context.fillRect(left + Math.floor(x * step), top + Math.floor(y * step),
-          Math.floor((x + 1) * step) - Math.floor(x * step),
-          Math.floor((y + 1) * step) - Math.floor(y * step));
-      }
-    }
-  }
-  function previewBasis(x, y) {
-    // One pixel per sample, enlarged by CSS for small blocks.
-    if (basis.width !== size) basis.width = basis.height = size;
-    const pixels = basisCtx.createImageData(size, size);
-    const horizontal = Array.from({length: size}, (_, k) => cosine(x, k));
-    const vertical = Array.from({length: size}, (_, k) => cosine(y, k));
-    for (let row = 0; row < size; row++) for (let col = 0; col < size; col++) {
-      const gray = Math.round(127.5 * (1 + vertical[row] * horizontal[col]));
-      const i = 4 * (row * size + col);
-      pixels.data[i] = pixels.data[i+1] = pixels.data[i+2] = gray;
-      pixels.data[i+3] = 255;
-    }
-    basisCtx.putImageData(pixels, 0, 0);
-  }
-  function hideBasis() {
-    hovered = null;
-    basis.hidden = true;
-  }
-  function positionPreview(preview, clientX, clientY) {
-    const scale = Math.min(160, window.innerWidth * .4, window.innerHeight * .4) / Math.max(preview.width, preview.height);
-    preview.style.width = `${preview.width * scale}px`;
-    preview.style.height = `${preview.height * scale}px`;
-    preview.hidden = false;
-    const gap = 14, margin = 8;
-    const w = preview.offsetWidth, h = preview.offsetHeight;
-    const left = clientX + gap + w <= window.innerWidth - margin ? clientX + gap : clientX - gap - w;
-    const top = clientY + gap + h <= window.innerHeight - margin ? clientY + gap : clientY - gap - h;
-    preview.style.left = `${Math.max(margin, left)}px`;
-    preview.style.top = `${Math.max(margin, top)}px`;
-  }
-  function showBasis(cell, clientX, clientY) {
-    if (!hovered || cell[0] !== hovered[0] || cell[1] !== hovered[1]) {
-      previewBasis(...cell);
-      hovered = cell;
-    }
-    positionPreview(basis, clientX, clientY);
-  }
-  function drawGrid(target, origin = [0, 0], count = size, patterns = false) {
-    const ctx = target.getContext('2d'), step = target.width / count;
-    const gap = Math.min(10, step / 3), border = Math.min(8, step / 5);
-    // Transparent gutters use the actual panel background in either theme.
-    ctx.clearRect(0, 0, target.width, target.height);
-    if (patterns) {
-      if (atlasSize !== size) {
-        atlas = document.createElement('canvas');
-        atlas.width = atlas.height = target.width;
-        const atlasCtx = atlas.getContext('2d'), inset = gap / 2 + border;
-        for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-          drawBasis(atlasCtx, y, x, x * step + inset, y * step + inset, step - 2 * inset);
-        }
-        atlasSize = size;
-      }
-      ctx.drawImage(atlas, 0, 0);
-    }
-    for (let y = 0; y < count; y++) for (let x = 0; x < count; x++) {
-      const selected = mask[origin[1] + y][origin[0] + x];
-      const left = x * step + gap / 2, top = y * step + gap / 2, width = step - gap;
-      if (!patterns) {
-        ctx.fillStyle = selected ? '#087db5' : '#c3c9cf';
-        ctx.fillRect(left, top, width, width);
-      } else {
-        // A wide, saturated outline versus a thin neutral outline.
-        ctx.strokeStyle = selected ? '#008cce' : '#737b84';
-        ctx.lineWidth = selected ? border : Math.min(2, border);
-        ctx.strokeRect(left + border / 2, top + border / 2, width - border, width - border);
-      }
-    }
-    if (target === overview) {
-      const tile = detailSize * step;
-      ctx.strokeStyle = '#111'; ctx.lineWidth = 6;
-      ctx.strokeRect(region[0] * step + 3, region[1] * step + 3, tile - 6, tile - 6);
-      ctx.strokeStyle = '#ffcf33'; ctx.lineWidth = 3;
-      ctx.strokeRect(region[0] * step + 3, region[1] * step + 3, tile - 6, tile - 6);
-    }
-    if (target !== overview && target.matches(':focus-visible')) {
-      const x = cursor[0] - origin[0], y = cursor[1] - origin[1];
-      if (x >= 0 && x < count && y >= 0 && y < count) {
-        ctx.strokeStyle = '#ffb000'; ctx.lineWidth = Math.min(4, step / 3);
-        ctx.strokeRect(x * step + gap / 2, y * step + gap / 2, step - gap, step - gap);
-      }
-    }
-  }
-  function drawMask() {
-    drawGrid(canvas, [0, 0], size, size <= 16);
-    if (editor.open) {
-      drawGrid(overview);
-      drawGrid(detail, region, detailSize);
-    }
-    const count = mask.reduce((sum, row) => sum + row.reduce((a, b) => a + b, 0), 0);
-    // A square mask has L² entries, all within its upper-left L × L region.
-    const length = Math.sqrt(count);
-    const isSquare = Number.isInteger(length) && mask.every((row, y) =>
-      row.every((value, x) => value === Number(x < length && y < length)));
-    el('square').max = size;
-    if (isSquare) el('square').value = length;
-    el('square-value').textContent = isSquare ? `${length} × ${length}` : 'Custom';
-    el('selection').textContent = `${count} / ${size * size} retained`;
-    el('editor-selection').textContent = el('selection').textContent;
-  }
-  // Object-fit: contain may letterbox non-square images. Use the actual image area.
-  function imageBounds(img) {
-    const rect = img.getBoundingClientRect();
-    const scale = Math.min(rect.width / img.naturalWidth, rect.height / img.naturalHeight);
-    const width = img.naturalWidth * scale, height = img.naturalHeight * scale;
-    return {left: rect.left + (rect.width - width) / 2, top: rect.top + (rect.height - height) / 2,
-      width, height};
-  }
-  const reconstructionOverlay = el('reconstruction-overlay');
-  function hideBlockPreview() {
-    blockHovered = null;
-    blockPreview.hidden = true;
-    reconstructionOverlay.style.visibility = 'hidden';
-  }
-  function showImageRegion(img, overlay, region, left, top, width, height) {
-    const area = imageBounds(img), frame = img.parentElement.getBoundingClientRect();
-    Object.assign(overlay.style, {left: `${area.left - frame.left}px`, top: `${area.top - frame.top}px`,
-      width: `${area.width}px`, height: `${area.height}px`});
-    overlay.setAttribute('viewBox', `0 0 ${img.naturalWidth} ${img.naturalHeight}`);
-    region.setAttribute('x', left); region.setAttribute('y', top);
-    region.setAttribute('width', width); region.setAttribute('height', height);
-    overlay.style.visibility = 'visible';
-  }
-  const tiledImage = el('coefficients');
-  function coefficientAt(event) {
-    if (!renderedDctSize || !tiledImage.complete || !tiledImage.naturalWidth) return null;
-    const rect = imageBounds(tiledImage);
-    const x = (event.clientX - rect.left) / rect.width, y = (event.clientY - rect.top) / rect.height;
-    if (x < 0 || x >= 1 || y < 0 || y >= 1) return null;
-    return [Math.floor(x * tiledImage.naturalWidth), Math.floor(y * tiledImage.naturalHeight)];
-  }
-  tiledImage.addEventListener('click', event => {
-    const pixel = coefficientAt(event);
-    if (!pixel || !blockSelection || renderedDctSize !== size) return;
-    const blockX = Math.floor(pixel[0] / size), blockY = Math.floor(pixel[1] / size);
-    const columns = tiledImage.naturalWidth / size;
-    const offset = (blockY * columns + blockX) * size * size;
-    // NumPy packbits stores coefficients in row-major order, most significant bit first.
-    mask = Array.from({length: size}, (_, y) => Array.from({length: size}, (_, x) => {
-      const bit = offset + y * size + x;
-      return (blockSelection.charCodeAt(bit >> 3) >> (7 - (bit & 7))) & 1;
-    }));
-    cursor = [0, 0];
-    drawMask();
-    schedule();
-  });
-  tiledImage.addEventListener('pointermove', event => {
-    const reconstructed = el('reconstruction');
-    if (event.pointerType === 'touch' || !reconstructed.complete || !reconstructed.naturalWidth) return hideBlockPreview();
-    const pixel = coefficientAt(event);
-    if (!pixel) return hideBlockPreview();
-    const n = renderedDctSize;
-    const left = Math.floor(pixel[0] / n) * n;
-    const top = Math.floor(pixel[1] / n) * n;
-    const w = Math.min(n, reconstructed.naturalWidth - left);
-    const h = Math.min(n, reconstructed.naturalHeight - top);
-    if (w <= 0 || h <= 0) return hideBlockPreview();
-    if (!blockHovered || blockHovered[0] !== left || blockHovered[1] !== top) {
-      // The masked inverse DCT was already computed for the displayed reconstruction.
-      blockPreview.width = w; blockPreview.height = h;
-      blockPreview.getContext('2d').drawImage(reconstructed, left, top, w, h, 0, 0, w, h);
-      blockHovered = [left, top];
-    }
-    showImageRegion(reconstructed, reconstructionOverlay, el('reconstruction-block'), left, top, w, h);
-    positionPreview(blockPreview, event.clientX, event.clientY);
-  });
-  tiledImage.addEventListener('pointerleave', hideBlockPreview);
-  window.addEventListener('resize', hideBlockPreview);
-  window.addEventListener('scroll', hideBlockPreview, true);
-  const graph = el('energy'), overlay = el('spectrum-overlay');
-  let energySamples = null;
-  function drawEnergy(original, processed) {
-    energySamples = {original, processed};
-    overlay.style.visibility = 'hidden';
-    // Use the smaller DC fraction so neither curve is clipped.
-    const dc = Math.min(original[0], processed[0]);
-    const bottom = dc >= 1 - 1e-10 ? 0.99 : dc;
-    const y = v => 200 - 180 * (v - bottom) / (1 - bottom);
-    const path = values => values.map((v, i) => `${48 + 470 * i / (values.length - 1)},${y(v)}`).join(' ');
-    const ticks = Array.from({length: 5}, (_, i) => bottom + (1 - bottom) * i / 4);
-    graph.innerHTML = `<rect x="48" y="20" width="470" height="180" fill="transparent"/><g stroke="currentColor" fill="none"><path d="M48 20V200H518"/>${ticks.map(v => `<path d="M48 ${y(v)}H518" opacity=".12"/>`).join('')}<polyline points="${path(original)}" stroke-width="2"/><polyline points="${path(processed)}" stroke-width="2" stroke-dasharray="6 4"/><line id="ift-energy-guide" y1="20" y2="200" stroke="#e49a00" stroke-width="1.5" visibility="hidden"/></g><g fill="currentColor" font-size="12" text-anchor="end">${ticks.map(v => `<text x="43" y="${y(v)+4}">${(100*v).toFixed(1)}%</text>`).join('')}</g><g fill="currentColor" font-size="13"><text x="44" y="218">0</text><text x="505" y="218">1</text><text x="283" y="235" text-anchor="middle">Growing Square Width</text><text id="ift-energy-readout" x="518" y="14" text-anchor="end" font-size="11"></text></g>`;
-  }
-  graph.addEventListener('pointermove', event => {
-    if (!energySamples) return;
-    const matrix = graph.getScreenCTM();
-    if (!matrix) return;
-    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-    const samples = energySamples.processed;
-    const index = Math.round(Math.max(0, Math.min(1, (point.x - 48) / 470)) * (samples.length - 1));
-    const r = index * (1 / (samples.length - 1));
-    const guide = el('energy-guide');
-    guide.setAttribute('x1', 48 + 470 * r);
-    guide.setAttribute('x2', 48 + 470 * r);
-    guide.setAttribute('visibility', 'visible');
-    el('energy-readout').textContent = `Width ${(100*r).toFixed(0)}% · Energy ${(100*samples[index]).toFixed(2)}%`;
-    const img = el('spectrum'), w = img.naturalWidth, h = img.naturalHeight;
-    if (!w || !h) return;
-    const cx = Math.floor(w / 2), cy = Math.floor(h / 2);
-    // Match the exact inclusive FFT-bin region used by energy_curve.
-    const halfWidth = center => {
-      const denominator = Math.max(center, 1);
-      let d = Math.floor(r * denominator);
-      if ((d + 1) / denominator <= r) d++;
-      if (d / denominator > r) d--;
-      return d;
-    };
-    const dx = halfWidth(cx), dy = halfWidth(cy);
-    const left = Math.max(0, cx - dx), top = Math.max(0, cy - dy);
-    showImageRegion(img, overlay, el('spectrum-square'), left, top,
-      Math.min(w, cx + dx + 1) - left, Math.min(h, cy + dy + 1) - top);
-  });
-  graph.addEventListener('pointerleave', () => {
-    overlay.style.visibility = 'hidden';
-    if (energySamples) {
-      el('energy-guide').setAttribute('visibility', 'hidden');
-      el('energy-readout').textContent = '';
-    }
-  });
-  const cache = new Map();
-  const CACHE_LIMIT = 16;
-  function getPayload() {
-    const mode = el('mode').value;
-    const payload = {image: el('image').value, mode};
-    if (mode === 'dft') Object.assign(payload, {noise: Number(el('noise').value), blur: Number(el('blur').value)});
-    else Object.assign(payload, {block_size: size, mask});
-    return payload;
-  }
-  function renderResult(mode, data) {
-    if (mode === 'dft') {
-      for (const [id, key] of Object.entries({original:'original', processed:'processed', 'original-spectrum':'original_spectrum', spectrum:'spectrum'})) el(id).src = data[key];
-      drawEnergy(data.original_energy, data.energy);
-    } else {
-      for (const [id, key] of Object.entries({'dct-original':'original', coefficients:'coefficients', 'frequency-energy':'frequency_energy', reconstruction:'reconstruction'})) el(id).src = data[key];
-      blockSelection = atob(data.block_selection);
-      renderedDctSize = size;
-      hideBlockPreview();
-      el('retained').textContent = `${(100 * data.retained_energy).toFixed(2)}%`;
-      el('psnr').textContent = data.psnr === null ? '∞ dB' : `${data.psnr.toFixed(2)} dB`;
-    }
-    el('status').textContent = '';
-  }
-  function showCached(payload, key) {
-    if (!cache.has(key)) return false;
-    const data = cache.get(key);
-    cache.delete(key);
-    cache.set(key, data);
-    renderResult(payload.mode, data);
-    return true;
-  }
-  function schedule() {
-    renderedDctSize = 0;
-    hideBlockPreview();
-    clearTimeout(timer);
-    version++;
-    pending = false;
-    const payload = getPayload();
-    if (showCached(payload, JSON.stringify(payload))) return;
-    el('status').textContent = 'Updating…';
-    timer = setTimeout(() => { pending = true; update(); }, 150);
-  }
-  async function update() {
-    if (busy || !pending) return;
-    pending = false;
-    const current = version, payload = getPayload();
-    const key = JSON.stringify(payload);
-    if (showCached(payload, key)) return;
-    busy = true;
-    try {
-      const response = await fetch({{ url_for('image_frequency_transforms.update') | tojson }}, {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: key
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Update failed');
-      cache.set(key, data);
-      if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value);
-      if (current === version || key === JSON.stringify(getPayload())) {
-        renderResult(payload.mode, data);
-      }
-    } catch (error) {
-      if (current === version) el('status').textContent = error.message;
-    } finally {
-      busy = false;
-      if (pending) update();
-    }
-  }
-  el('mode').addEventListener('change', () => {
-    const dft = el('mode').value === 'dft';
-    hideBasis();
-    overlay.style.visibility = 'hidden';
-    el('dft').hidden = el('dft-controls').hidden = !dft;
-    el('dct').hidden = el('dct-controls').hidden = dft;
-    schedule();
-  });
-  el('image').addEventListener('change', schedule);
-  for (const name of ['noise', 'blur']) el(name).addEventListener('input', () => {
-    el(`${name}-value`).textContent = el(name).value; schedule();
-  });
-  el('square').addEventListener('input', () => { selectSquare(Number(el('square').value)); schedule(); });
-  el('size').addEventListener('change', () => { size = Number(el('size').value); cursor = [0, 0]; configureMask(); preset('all'); schedule(); });
-  for (const kind of ['all', 'dc', 'low', 'none']) el(kind).addEventListener('click', () => { preset(kind); schedule(); });
-  function toggle() { mask[cursor[1]][cursor[0]] ^= 1; drawMask(); schedule(); }
-  function cellAt(event, target = canvas, origin = [0, 0], count = size) {
-    const rect = target.getBoundingClientRect();
-    const index = (point, start, span) => Math.min(count - 1, Math.max(0, Math.floor((point - start) / span * count)));
-    return [origin[0] + index(event.clientX, rect.left, rect.width), origin[1] + index(event.clientY, rect.top, rect.height)];
-  }
-  function chooseRegion(cell) {
-    region = cell.map(v => Math.floor(v / detailSize) * detailSize);
-    cursor = cell;
-    hideBasis();
-    drawMask();
-  }
-  function openEditor(cell = cursor) {
-    if (size <= 16 || editor.open) return;
-    chooseRegion(cell);
-    editor.showModal();
-    editor.appendChild(basis); // Native dialogs occupy the browser's top layer.
-    drawMask();
-    detail.focus();
-  }
-  el('enlarge-mask').addEventListener('click', () => openEditor());
-  el('close-editor').addEventListener('click', () => editor.close());
-  editor.addEventListener('close', () => {
-    hideBasis();
-    document.body.appendChild(basis);
-    drawMask();
-  });
-  function bindHover(target, origin, count) {
-    target.addEventListener('pointermove', event => {
-      if (event.pointerType !== 'touch') showBasis(cellAt(event, target, origin(), count()), event.clientX, event.clientY);
-    });
-    target.addEventListener('pointerleave', hideBasis);
-    target.addEventListener('blur', () => { hideBasis(); drawMask(); });
-  }
-  bindHover(canvas, () => [0, 0], () => size);
-  bindHover(detail, () => region, () => detailSize);
-  window.addEventListener('scroll', () => { hideBasis(); hideBlockPreview(); });
-  window.addEventListener('resize', () => { hideBasis(); hideBlockPreview(); overlay.style.visibility = 'hidden'; });
-  canvas.addEventListener('click', event => {
-    cursor = cellAt(event);
-    if (size > 16) openEditor(cursor);
-    else toggle();
-  });
-  overview.addEventListener('click', event => chooseRegion(cellAt(event, overview)));
-  detail.addEventListener('click', event => { cursor = cellAt(event, detail, region, detailSize); toggle(); });
-  const offsets = {ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1]};
-  function bindKeys(target, origin, count, activate) {
-    target.addEventListener('keydown', event => {
-      if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); activate(); }
-      else if (offsets[event.key]) {
-        event.preventDefault();
-        cursor = cursor.map((v, i) => Math.max(origin()[i], Math.min(origin()[i] + count() - 1, v + offsets[event.key][i])));
-        drawMask();
-        const rect = target.getBoundingClientRect(), step = rect.width / count();
-        showBasis(cursor, rect.left + (cursor[0] - origin()[0] + .5) * step, rect.top + (cursor[1] - origin()[1] + .5) * step);
-      }
-    });
-  }
-  bindKeys(canvas, () => [0, 0], () => size, () => size > 16 ? openEditor() : toggle());
-  bindKeys(detail, () => region, () => detailSize, toggle);
-  overview.addEventListener('keydown', event => {
-    if (!offsets[event.key]) return;
-    event.preventDefault();
-    chooseRegion(region.map((v, i) => Math.max(0, Math.min(size - detailSize, v + detailSize * offsets[event.key][i]))));
-  });
-  configureMask(); preset('all'); schedule();
-})();
-</script>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/image_frequency_transforms.js') }}"></script>
 {% endblock %}
