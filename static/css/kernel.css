@@ -21,7 +21,7 @@ body.dark-mode .ke {
 .ke h3 { font-size: .92rem; line-height: 1.4; }
 .ke p { line-height: 1.5; }
 .ke-heading { margin: 0 0 1.2rem; }
-.ke-heading p { color: var(--ke-muted); margin-top: .5rem; max-width: 75ch; }
+.ke-heading p { color: var(--ke-muted); margin-top: .5rem; max-width: none; }
 .ke-panel { background: var(--ke-bg); border: 1px solid var(--ke-border); border-radius: 12px; padding: 1.15rem; margin-bottom: 1rem; min-width: 0; }
 .ke-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: .85rem 1rem; }
 .ke label { display: flex; flex-direction: column; gap: .3rem; min-width: 0; font-size: .82rem; font-weight: 600; color: var(--ke-muted); }
@@ -54,7 +54,6 @@ body.dark-mode .ke .ke-error { color: #ffaaa1; }
 .ke-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .ke-range-label { display: grid !important; grid-template-columns: 1fr auto; align-items: center; }
 .ke-range-label input { grid-column: 1 / -1; width: 100%; margin: .15rem 0 0; accent-color: var(--ke-accent); }
-.ke-range-label output { font-weight: 500; color: var(--ke-text); font-size: .82rem; }
 .ke-progress-label { grid-column: 1 / -1; }
 .ke-section-heading { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: .55rem 1rem; margin-bottom: .85rem; }
 .ke-section-heading p { margin-top: .25rem; }
@@ -108,29 +107,31 @@ body.dark-mode .ke .ke-error { color: #ffaaa1; }
 .ke-matrix button.ke-cell { container-type: inline-size; }
 .ke-matrix .ke-number { display: block; white-space: nowrap; font-size: min(.87rem, calc(92cqi / var(--ke-chars, 3) / .62)); line-height: 1.12; }
 
-/* Settings: selectors on the left, normalized editable kernel on the right. */
-.ke-settings-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+/* Settings: compact selector grid, kernel editor and its controls. */
+.ke-settings-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 1.25rem; align-items: center; }
 .ke-settings-layout .ke-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ke-editor-section { min-width: 0; }
-.ke-editor { display: grid; gap: .75rem; justify-items: end; }
-.ke-editor-grid { display: flex; justify-content: flex-end; align-items: center; gap: .6rem; width: 100%; max-width: 410px; min-width: 0; }
-.ke-editor-grid > .ke-divisor-factor { flex: 0 0 auto; font-size: .95rem; max-width: 7em; }
-.ke-editor-grid .ke-weights { flex: 0 1 auto; min-width: 0; width: calc(var(--ke-n, 3) * 3.2rem); max-width: 100%; container-type: inline-size; }
+.ke-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(132px, .7fr); gap: .85rem; align-items: center; }
+.ke-editor-grid { display: flex; justify-content: center; align-items: center; gap: .5rem; width: 100%; min-width: 0; }
+.ke-editor-grid > .ke-divisor-factor { flex: 0 0 auto; font-size: min(.95rem, calc(48px / var(--ke-divisor-chars, 2) / .62)); max-width: 48px; }
+.ke-editor-grid .ke-weights { flex: 0 1 auto; min-width: 0; width: calc(var(--ke-n, 3) * 2.65rem); max-width: 100%; container-type: inline-size; }
 /* Override the generic number-input padding and fit the actual coefficient text. */
 .ke .ke-weights input[type="number"] {
   min-height: 0; padding: 1px 2px; margin: 0; text-align: center;
   font-size: clamp(.55rem, calc((100cqi / var(--ke-n, 3) - 8px) / var(--ke-editor-chars, 3) / .62), .9rem);
 }
-.ke-editor-controls { display: grid; gap: .6rem; width: 100%; max-width: 410px; }
-.ke-editor-controls label { width: 100%; max-width: 220px; justify-self: end; }
-.ke-editor-controls .ke-actions { justify-content: flex-end; }
-@container (max-width: 760px) {
-  .ke-settings-layout .ke-settings { grid-template-columns: minmax(0, 1fr); }
-}
-@container (max-width: 580px) {
-  .ke-settings-layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-  .ke-settings-layout .ke-settings { grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); }
+.ke-editor-controls { display: grid; gap: .5rem; min-width: 0; }
+.ke-editor-controls label { width: 100%; }
+.ke-editor-controls .ke-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+@container (max-width: 860px) {
+  .ke-settings-layout { grid-template-columns: minmax(0, 1fr); gap: .85rem; }
+  .ke-settings-layout .ke-settings { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
   .ke-editor-section { border-top: 1px solid var(--ke-border); padding-top: .85rem; }
+  .ke-editor { max-width: 440px; margin: 0 auto; grid-template-columns: minmax(0, 1fr) minmax(132px, .75fr); }
+}
+@container (max-width: 420px) {
+  .ke-editor { grid-template-columns: minmax(0, 1fr); }
+  .ke-editor-controls .ke-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .ke-normalized-operator { display: flex; align-items: center; justify-content: center; gap: .25rem; }
 .ke-divisor-factor { display: inline-grid; justify-items: center; font: 600 .8rem/1.1 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--ke-text); max-width: 100%; }
@@ -184,6 +185,10 @@ body.dark-mode .ke .ke-error { color: #ffaaa1; }
   .ke-faq-intensity td { height: 42px; }
 }
 
+.ke-selection-status { color: var(--ke-muted); text-align: center; font-size: .78rem; margin-top: .6rem; }
+.ke-normalized-operator .ke-divisor-factor { flex: 0 1 auto; min-width: 0; max-width: 40px; font-size: min(.8rem, calc(40px / var(--ke-divisor-chars, 2) / .62)); }
+.ke-normalized-operator .ke-divisor-factor > span { min-width: 0; white-space: nowrap; overflow-wrap: normal; }
+
 /* Explicit multiply-accumulate equation; long kernels wrap at term boundaries. */
 .ke-equation {
   display: grid; gap: .55rem; margin-top: .9rem; padding: .8rem;
@@ -201,6 +206,18 @@ body.dark-mode .ke .ke-error { color: #ffaaa1; }
 .ke-math-fraction { display: inline-grid; vertical-align: middle; text-align: center; font-size: .85em; line-height: 1.15; }
 .ke-math-fraction > :first-child { border-bottom: 1px solid currentColor; padding: 0 .18em .08em; }
 .ke-math-fraction > :last-child { padding: .08em .18em 0; }
-.ke #ke-mapping { overflow: visible; padding: .1em 0; }
 .ke-equation mjx-container { margin: 0 !important; }
 @container (max-width: 440px) { .ke-equation { font-size: .88rem; padding: .6rem; } }
+.ke-equation-result { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .4em; max-width: 100%; }
+.ke-displayed-value { color: var(--ke-accent); font-weight: 600; }
+.ke-result-transition { color: var(--ke-muted); }
+.ke-faq-mapping-plot { max-width: 640px; margin: .8rem 0; }
+.ke-faq-mapping-plot svg { width: 100%; height: auto; display: block; color: var(--ke-muted); }
+.ke-faq-mapping-plot text { font: 13px system-ui, sans-serif; fill: currentColor; }
+.ke-plot-grid { stroke: var(--ke-border); stroke-width: 1; }
+.ke-plot-axis { stroke: currentColor; fill: none; stroke-width: 1; }
+.ke-plot-curve { stroke: var(--ke-accent); fill: none; stroke-width: 1.4; }
+.ke-output-formula { max-width: 100%; }
+@container (max-width: 600px) {
+  .ke-faq .ke-output-formula { font-size: clamp(.65rem, 3.2cqi, .88rem); padding: .4rem .2rem; }
+}

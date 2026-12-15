@@ -1,6 +1,6 @@
 /* Convolution Explorer: numerical model and browser UI.
- * Coordinates are (x, y), x to the right, y downwards. Arrays are row-major.
- * All operations use floating-point values; quantization is display-only.
+ * Array coordinates are column, row (i to the right, j downwards).
+ * Convolution uses floating-point values; quantization is display-only.
  */
 (function () {
   'use strict';
@@ -62,15 +62,34 @@
       // Unit positive-lobe sum gives a +/-255 bound for an 8-bit image.
       divisor = weights.reduce((sum, value) => sum + Math.max(0, value), 0);
     } else if (name === 'laplace' || name === 'sharpen') {
-      weights[center] = name === 'laplace' ? 4 : 5;
-      for (const offset of [-size, -1, 1, size]) weights[center + offset] = -1;
+      // Negative discrete Laplacian: second-order central differences (3x3),
+      // or fourth-order five-point central differences along both axes (5x5).
+      if (size === 3) {
+        weights[center] = 4;
+        for (const offset of [-size, -1, 1, size]) weights[center + offset] = -1;
+      } else {
+        divisor = 12;
+        weights[center] = 60;
+        for (const offset of [-size, -1, 1, size]) weights[center + offset] = -16;
+        for (const offset of [-2 * size, -2, 2, 2 * size]) weights[center + offset] = 1;
+      }
+      if (name === 'sharpen') weights[center] += divisor; // identity minus Laplacian
     } else if (name === 'emboss') {
-      const core = [-2, -1, 0, -1, 1, 1, 0, 1, 2];
-      for (let y = 0; y < 3; y++) {
-        for (let x = 0; x < 3; x++) {
-          weights[(radius + y - 1) * size + radius + x - 1] = core[3 * y + x];
+      // Identity plus the original directional derivative. For 5x5, smooth
+      // only the derivative with the normalized 3x3 binomial kernel.
+      const derivative = [-2, -1, 0, -1, 0, 1, 0, 1, 2];
+      if (size === 3) {
+        derivative.forEach((value, i) => { weights[i] = value; });
+      } else {
+        const smooth = [1, 2, 1];
+        divisor = 16;
+        for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) {
+          for (let n = 0; n < 3; n++) for (let m = 0; m < 3; m++) {
+            weights[(j + n) * size + i + m] += derivative[j * 3 + i] * smooth[n] * smooth[m];
+          }
         }
       }
+      weights[center] += divisor;
     } else {
       weights[center] = 1;
     }
@@ -91,10 +110,8 @@
     return result;
   }
 
-  function appliedWeights(weights, divisor, operation) {
-    const count = weights.length;
-    return Float64Array.from(weights, (_, i) =>
-      weights[operation === 'convolution' ? count - 1 - i : i] / divisor);
+  function appliedWeights(weights, divisor) {
+    return Float64Array.from(weights, (_, i) => weights[weights.length - 1 - i] / divisor);
   }
 
   function sumAt(image, width, height, x, y, effective, size, padding) {
@@ -119,25 +136,29 @@
     return raw;
   }
 
-  function signedScale(effective) {
-    let positive = 0, negative = 0;
-    for (const weight of effective) {
-      if (weight > 0) positive += weight;
-      else negative -= weight;
-    }
-    return 255 * Math.max(positive, negative) || 1;
+  function convolveImage(image, width, height, weights, divisor, size, padding) {
+    // Accumulate numerator products before division, matching the displayed
+    // equation and avoiding premature rounding at half-integer intensities.
+    return filterImage(image, width, height, appliedWeights(weights, 1), size, padding)
+      .map(value => value / divisor);
   }
 
-  function displayValue(raw, mode, scale) {
-    const mapped = mode === 'signed' ? 127.5 + 127.5 * raw / scale
-      : mode === 'magnitude' ? Math.abs(raw) : raw;
-    return Math.max(0, Math.min(255, Math.round(mapped)));
+  function displayValue(raw) {
+    return Math.max(0, Math.min(255, Math.round(raw)));
+  }
+
+  function isPhoto(name) {
+    return name === 'rocky' || name === 'achilles';
+  }
+
+  function imageResolution(name, level) {
+    return (isPhoto(name) ? 64 : 16) * (level === 'high' ? 4 : 1);
   }
 
   // CommonJS export permits numerical regression tests without a browser.
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = { paddingIndex, sample, preset, resizeKernel, appliedWeights,
-      sumAt, filterImage, signedScale, displayValue };
+      sumAt, filterImage, convolveImage, displayValue, imageResolution };
   }
   if (typeof document === 'undefined') return;
 
@@ -152,9 +173,9 @@
     const overlays = [inputOverlay, outputOverlay].map(canvas => canvas.getContext('2d'));
     const state = {
       width: 0, height: 0, image: null, raw: null, rendered: null, visible: null,
-      size: 3, weights: [], divisor: 1, effective: null, scale: 1,
+      size: 3, weights: [], divisor: 1, effective: null,
       preset: 'gaussian', lastPreset: 'gaussian', revealed: 0,
-      pinned: 0, inspected: -1, hover: null, term: 0, cells: {},
+      pinned: 0, locked: false, inspected: -1, hover: null, term: 0, cells: {},
       playing: false, raf: null, lastTime: null, carry: 0, loading: false, loadId: 0
     };
     // The base template loads MathJax asynchronously. Render a readable
@@ -177,18 +198,7 @@
       // All interpolated content comes from validated finite numeric values.
       host.innerHTML = fallback;
     }
-    function fitMapping() {
-      const mapping = $('mapping');
-      mapping.style.fontSize = '';
-      if (!mapping.clientWidth) return;
-      const naturalWidth = mapping.scrollWidth;
-      if (naturalWidth > mapping.clientWidth + 1) {
-        const fontSize = parseFloat(getComputedStyle(mapping).fontSize);
-        mapping.style.fontSize = `${fontSize * mapping.clientWidth / naturalWidth * 0.98}px`;
-      }
-    }
     function renderEquation() {
-      fitMapping();
       clearTimeout(mathTimer);
       if (!mathReady || state.playing) return;
       mathTimer = setTimeout(() => {
@@ -198,14 +208,16 @@
         if (!pending.length) return;
         try {
           const mj = window.MathJax;
-          const rendered = pending.map(host => mj.tex2chtml(host.dataset.tex, { display: false }));
-          const sheet = mj.chtmlStylesheet();
-          if (!sheet.isConnected) document.head.append(sheet);
+          const convert = mj.tex2chtml || mj.tex2svg;
+          const rendered = pending.map(host => convert.call(mj, host.dataset.tex, { display: false }));
+          if (mj.tex2chtml) {
+            const sheet = mj.chtmlStylesheet();
+            if (!sheet.isConnected) document.head.append(sheet);
+          }
           pending.forEach((host, i) => {
             host.replaceChildren(rendered[i]);
             host.dataset.typeset = host.dataset.tex;
           });
-          fitMapping();
         } catch (error) {
           // Keep the immediate fallback if MathJax is unavailable or fails.
           console.warn('Convolution Explorer equation typesetting:', error);
@@ -217,7 +229,7 @@
         const mj = window.MathJax;
         if (!mj || !mj.startup || !mj.startup.promise) return;
         mj.startup.promise.then(() => {
-          mathReady = typeof window.MathJax.tex2chtml === 'function';
+          mathReady = typeof mj.tex2chtml === 'function' || typeof mj.tex2svg === 'function';
           renderEquation();
         }).catch(() => {});
       };
@@ -241,7 +253,7 @@
     // Matrix labels are compact, but the term inspector and title retain
     // the full underlying numerical value.
     function matrixLabel(value) {
-      const limit = state.size === 7 ? 5 : state.size === 5 ? 7 : 10;
+      const limit = state.size === 5 ? 7 : 10;
       if (value === 0) return '0';
       for (let precision = 5; precision >= 1; precision--) {
         const decimal = String(Number(value.toPrecision(precision)));
@@ -295,7 +307,9 @@
 
     function updateKernelSummary() {
       for (const prefix of ['', 'editor-']) {
-        $(`${prefix}factor-value`).textContent = fmt(state.divisor);
+        const label = fmt(state.divisor);
+        $(`${prefix}factor-value`).textContent = label;
+        $(`${prefix}factor`).style.setProperty('--ke-divisor-chars', label.length);
         $(`${prefix}factor`).title = `1 / ${state.divisor}`;
       }
     }
@@ -334,7 +348,7 @@
         fitEditorValue(field);
         field.addEventListener('input', () => fitEditorValue(field));
         const radius = (state.size - 1) / 2;
-        field.setAttribute('aria-label', `Kernel weight (${i % state.size - radius}, ${Math.floor(i / state.size) - radius})`);
+        field.setAttribute('aria-label', `Kernel weight h[${i % state.size - radius}, ${Math.floor(i / state.size) - radius}]`);
         field.addEventListener('change', () => {
           const parsed = field.valueAsNumber;
           if (!Number.isFinite(parsed) || Math.abs(parsed) > MAX_NUMBER) {
@@ -399,7 +413,7 @@
       });
     }
 
-    function setPreset(name, changeDisplay) {
+    function setPreset(name) {
       if (name === 'custom') {
         makeCustom();
         updateKernelSummary();
@@ -410,10 +424,6 @@
       state.weights = next.weights;
       state.divisor = next.divisor;
       $('filter').value = name;
-      if (changeDisplay) {
-        $('display').value = ['horizontal', 'vertical', 'laplace'].includes(name)
-          ? 'magnitude' : name === 'emboss' ? 'signed' : 'clip';
-      }
       makeEditor();
       setError('kernel-error', '');
       recompute();
@@ -422,9 +432,8 @@
     function makeRendered() {
       state.rendered = outputContext.createImageData(state.width, state.height);
       const data = state.rendered.data;
-      const mode = $('display').value;
       for (let i = 0; i < state.raw.length; i++) {
-        const v = displayValue(state.raw[i], mode, state.scale);
+        const v = displayValue(state.raw[i]);
         const offset = 4 * i;
         data[offset] = data[offset + 1] = data[offset + 2] = v;
         data[offset + 3] = 255;
@@ -450,13 +459,12 @@
     function recompute() {
       stop();
       state.hover = null;
-      state.effective = appliedWeights(state.weights, state.divisor, $('operation').value);
-      state.scale = signedScale(state.effective);
+      state.effective = appliedWeights(state.weights, state.divisor);
       updateKernelSummary();
       colorEditor();
       if (!state.image || state.loading) return;
-      state.raw = filterImage(state.image, state.width, state.height, state.effective,
-        state.size, $('padding').value);
+      state.raw = convolveImage(state.image, state.width, state.height, state.weights,
+        state.divisor, state.size, $('padding').value);
       makeRendered();
       reveal(state.revealed, true);
       inspect(state.pinned, true);
@@ -502,13 +510,13 @@
     }
 
     function sourceDescription(term) {
-      if (!term.outside) return `f(${term.px}, ${term.py})`;
-      if (term.sx < 0 || term.sy < 0) return `f_ext(${term.px}, ${term.py}) = 0 (zero padding)`;
-      return `f_ext(${term.px}, ${term.py}) = f(${term.sx}, ${term.sy}) (padded)`;
+      if (!term.outside) return `x[${term.px}, ${term.py}]`;
+      if (term.sx < 0 || term.sy < 0) return `x_ext[${term.px}, ${term.py}] = 0 (zero padding)`;
+      return `x_ext[${term.px}, ${term.py}] = x[${term.sx}, ${term.sy}] (padded)`;
     }
 
     function numeratorAt(index) {
-      return state.weights[$('operation').value === 'convolution' ? state.weights.length - 1 - index : index];
+      return state.weights[state.weights.length - 1 - index];
     }
 
     function bindTerm(element, index) {
@@ -532,7 +540,7 @@
       if (index === state.inspected && !force) return;
       state.inspected = index;
       const [x, y] = xy(index);
-      $('position').textContent = `(${x}, ${y})`;
+      $('position').textContent = `[${x}, ${y}]`;
       drawSelection(index);
       const padding = $('padding').value;
       const maxWeight = Math.max(...Array.from(state.effective, Math.abs)) || 1;
@@ -548,7 +556,9 @@
         patchCell.setAttribute('aria-label', patchCell.title);
         const weightCell = state.cells.applied[i];
         showNumber(weightCell.number, matrixLabel(numeratorAt(i)));
-        weightCell.title = `Weight: ${numeratorAt(i)}; effective coefficient: ${term.weight}`;
+        const radius = (state.size - 1) / 2;
+        const m = i % state.size - radius, n = Math.floor(i / state.size) - radius;
+        weightCell.title = `h[${-m}, ${-n}] = ${numeratorAt(i)}; effective coefficient: ${term.weight}`;
         weightCell.setAttribute('aria-label', weightCell.title);
         const numerator = numeratorAt(i);
         const equationTerm = state.equationTerms[i];
@@ -567,38 +577,25 @@
         tint(productCell, product, maxProduct, true);
       }
       const result = state.raw[index];
-      const displayed = displayValue(result, $('display').value, state.scale);
+      const displayed = displayValue(result);
       const rawLabel = fmt(result);
       const exactRaw = Number(rawLabel) === result;
       const divisor = mathNumber(state.divisor), divisorHtml = fallbackNumber(state.divisor);
-      setMath($('equation-prefix'), `g=\\frac{1}{${divisor}}(`, `g = ${fraction('1', divisorHtml)} (`);
+      setMath($('equation-prefix'), `y[${x},${y}]=\\frac{1}{${divisor}}(`,
+        `y[${x}, ${y}] = ${fraction('1', divisorHtml)} (`);
       setMath($('equation-suffix'), `)${exactRaw ? '=' : '\\approx'}${mathNumber(Number(rawLabel))}`,
         `) ${exactRaw ? '=' : '≈'} ${fallbackNumber(Number(rawLabel))}`);
       $('equation-suffix').title = String(result);
-      const mode = $('display').value;
-      const g = mathNumber(result), gHtml = fallbackNumber(result);
-      const scale = mathNumber(state.scale), scaleHtml = fallbackNumber(state.scale);
-      const mapped = mode === 'signed' ? 127.5 + 127.5 * result / state.scale
-        : mode === 'magnitude' ? Math.abs(result) : result;
-      const clamped = Math.min(255, Math.max(0, mapped));
-      const quantized = clamped !== displayed;
-      const mapping = $('mapping');
-      mapping.classList.add('ke-math');
-      // Omit rounding in the displayed formula, but keep the integer intensity
-      // exact. Use approximation when the display-only quantization changes it.
-      // The magnitude is nonnegative, and |g| <= S for signed response.
-      // For clipping, (g + |g|)/2 is the positive part of g, not |g|.
-      const expr = mode === 'magnitude' ? `\\min(255,|${g}|)`
-        : mode === 'signed' ? `127.5\\left(1+\\frac{${g}}{${scale}}\\right)`
-          : `\\min\\!\\left(255,\\frac{${g}+|${g}|}{2}\\right)`;
-      const exprHtml = mode === 'magnitude' ? `min(255, |${gHtml}|)`
-        : mode === 'signed' ? `127.5 (1 + ${fraction(gHtml, scaleHtml)})`
-          : `min(255, ${fraction(`${gHtml} + |${gHtml}|`, '2')})`;
-      setMath(mapping, quantized ? `${expr}\\approx I=${displayed}` : `I=${expr}=${displayed}`,
-        quantized ? `${exprHtml} ≈ I = ${displayed}` : `I = ${exprHtml} = ${displayed}`);
-      mapping.title = `Computed from g = ${result}${mode === 'signed' ? `, S = ${state.scale}` : ''}`;
+      setMath($('displayed-result'), `\\hat y[${x},${y}]=${displayed}`, `ŷ[${x}, ${y}] = ${displayed}`);
       renderEquation();
       selectTerm(state.term);
+    }
+
+    function setLocked(locked) {
+      state.locked = locked;
+      $('selection-status').textContent = locked
+        ? 'Selection Locked · Click Either Image to Unlock'
+        : 'Click Either Image to Lock Selection';
     }
 
     function pin(index) {
@@ -612,6 +609,7 @@
       stop();
       state.hover = null;
       state.pinned = 0;
+      setLocked(false);
       reveal(0, true);
       inspect(0, true);
     }
@@ -645,6 +643,7 @@
         return;
       }
       if (state.revealed === count()) resetProgress();
+      setLocked(false);
       state.hover = null;
       state.playing = true;
       state.lastTime = null;
@@ -689,7 +688,7 @@
         if (content !== undefined) node.textContent = content;
         return node;
       }
-      function thumbnail(values, size, mode, scale, label) {
+      function thumbnail(values, size, label) {
         const figure = element('figure', 'ke-faq-thumb');
         const canvas = element('canvas');
         canvas.width = canvas.height = size;
@@ -698,7 +697,7 @@
         const context = canvas.getContext('2d');
         const pixels = context.createImageData(size, size);
         for (let i = 0; i < values.length; i++) {
-          const v = displayValue(values[i], mode, scale);
+          const v = displayValue(values[i]);
           pixels.data.set([v, v, v, 255], i * 4);
         }
         context.putImageData(pixels, 0, 0);
@@ -728,35 +727,33 @@
         return grid;
       }
       const entries = [
-        ['identity', 'Identity', 'shapes', 'clip', 'Copies each pixel unchanged. Used as a reference and for checking alignment.', 'Select any image and verify that the input and result match.'],
-        ['box', 'Box Blur', 'checker', 'clip', 'A uniform neighborhood average. Used for simple smoothing and noise reduction.', 'Increase kernel size on Checkerboard to see more mixing across the edges.'],
-        ['gaussian', 'Gaussian Blur', 'checker', 'clip', 'A binomial approximation to Gaussian smoothing, giving nearby pixels greater weight. Used for noise reduction and pre-processing before edge detection.', 'Compare with Box Blur at the same size on Checkerboard or Rocky.'],
-        ['horizontal', 'Horizontal Edges', 'step', 'signed', 'A Sobel derivative along y with smoothing along x. Used to find horizontal intensity boundaries.', 'Choose Steps and switch to Vertical Edges; only the matching boundary responds.'],
-        ['vertical', 'Vertical Edges', 'step', 'signed', 'A Sobel derivative along x with smoothing along y. Used to detect vertical boundaries in images.', 'Switch between Convolution and Cross-Correlation with Signed Response to reverse the edge polarity.'],
-        ['sharpen', 'Sharpen', 'shapes', 'clip', 'The identity plus a discrete Laplacian emphasizes local changes. Used to enhance image detail; it can also amplify noise.', 'Select Rocky to examine enhanced texture and clipping near strong edges.'],
-        ['laplace', 'Laplacian', 'shapes', 'magnitude', 'A four-neighbor negative Laplacian (second difference). Detects rapid spatial intensity changes in any direction; used for edge detection and sharpening.', 'Compare with a directional filter on Shapes; a flat interior has zero response.'],
-        ['emboss', 'Emboss', 'checker', 'signed', 'An asymmetric, unit-sum kernel creates directional relief. Used for stylized shading and texture effects.', 'On Checkerboard, switch operations with Signed Response. Directional contrast reverses, while the central intensity term stays the same.'],
-        ['custom', 'Custom Kernel', 'shapes', 'clip', 'User-defined weights and divisor; this example is a one-pixel shift. Useful for designing and testing spatial filters.', 'Set one off-center coefficient to 1, all others to 0, and D = 1. Switch operations to reverse the shift.']
+        ['identity', 'Identity', 'shapes', 'Copies each pixel unchanged. Used as a reference and for checking alignment.', 'Select any image and verify that the input and result match.'],
+        ['box', 'Box Blur', 'checker', 'A uniform neighborhood average. Used for simple smoothing and noise reduction.', 'Increase kernel size on Checkerboard to see more mixing across the edges.'],
+        ['gaussian', 'Gaussian Blur', 'checker', 'A binomial approximation to Gaussian smoothing, giving nearby pixels greater weight. Used for noise reduction and pre-processing before edge detection.', 'Compare with Box Blur at the same size on Checkerboard or Rocky.'],
+        ['horizontal', 'Horizontal Edges', 'step', 'A Sobel derivative along j with smoothing along i. Used to find horizontal intensity boundaries.', 'Choose Steps and switch to Vertical Edges; only the matching boundary responds.'],
+        ['vertical', 'Vertical Edges', 'step', 'A Sobel derivative along i with smoothing along j. Used to detect vertical boundaries in images.', 'Choose Steps and inspect the vertical boundary. Negate the weights to reverse the response polarity; negative values are clipped to black.'],
+        ['sharpen', 'Sharpen', 'shapes', 'The identity minus the discrete Laplacian emphasizes local changes. The 5 × 5 preset uses a higher-order central difference. Used to enhance image detail; it can also amplify noise.', 'Select Rocky to examine enhanced texture and clipping near strong edges.'],
+        ['laplace', 'Laplacian', 'shapes', 'A negative discrete Laplacian (second difference). The 3 × 3 preset uses nearest neighbors; 5 × 5 uses a fourth-order central difference along both axes. Detects rapid spatial intensity changes in any direction; used for edge detection and sharpening.', 'Compare with a directional filter on Shapes; a flat interior has zero response.'],
+        ['emboss', 'Emboss', 'checker', 'An asymmetric, unit-sum kernel creates directional relief. The 5 × 5 preset smooths the directional derivative over a wider neighborhood. Used for stylized shading and texture effects.', 'Choose Checkerboard and inspect the raw response along a boundary. Negative values are clipped to black.'],
+        ['custom', 'Custom Kernel', 'shapes', 'User-defined weights and divisor; this example is a one-pixel shift. Useful for designing and testing spatial filters.', 'Set one off-center coefficient to 1, all others to 0, and D = 1. Move the nonzero weight to the opposite side to reverse the shift.']
       ];
       const imageLabels = { shapes: 'Shapes', checker: 'Checkerboard', step: 'Steps' };
-      const outputLabels = { clip: 'Clipped Intensity', magnitude: 'Absolute Magnitude', signed: 'Signed Response' };
       const examples = $('faq-filters');
-      for (const [name, title, imageName, mode, description, experiment] of entries) {
+      for (const [name, title, imageName, description, experiment] of entries) {
         const article = element('article', 'ke-faq-filter');
         article.append(element('h3', '', title), element('p', '', description));
         const { weights, divisor } = name === 'custom'
           ? { weights: [0,0,0,0,0,1,0,0,0], divisor: 1 } : preset(name, 3);
         const size = 64;
         const image = syntheticImage(imageName, size);
-        const effective = appliedWeights(weights, divisor, 'convolution');
-        const result = filterImage(image, size, size, effective, 3, 'reflect');
+        const result = convolveImage(image, size, size, weights, divisor, 3, 'reflect');
         const visuals = element('div', 'ke-faq-filter-visuals');
         const kernel = element('figure', 'ke-faq-kernel');
         const kernelRow = element('div', 'ke-faq-kernel-row');
         kernelRow.append(element('span', 'ke-faq-factor', `1/${divisor}`), diagram(weights, 3));
         kernel.append(kernelRow, element('figcaption', '', 'Stored Kernel'));
-        visuals.append(kernel, thumbnail(image, size, 'clip', 1, `Input: ${imageLabels[imageName]}`),
-          thumbnail(result, size, mode, signedScale(effective), `Output: ${outputLabels[mode]}`));
+        visuals.append(kernel, thumbnail(image, size, `Input: ${imageLabels[imageName]}`),
+          thumbnail(result, size, 'Filtered Image'));
         const suggestion = element('p', 'ke-faq-try');
         suggestion.append(element('strong', '', 'Try It: '), document.createTextNode(experiment));
         article.append(visuals, suggestion);
@@ -764,7 +761,7 @@
       }
       const rotation = $('faq-rotation');
       const emboss = preset('emboss', 3).weights;
-      for (const [label, weights] of [['Cross-Correlation: Unchanged', emboss], ['Convolution: Rotated 180°', [...emboss].reverse()]]) {
+      for (const [label, weights] of [['Stored Kernel', emboss], ['Flipped Kernel', [...emboss].reverse()]]) {
         const figure = element('figure');
         figure.append(diagram(weights, 3), element('figcaption', '', label));
         rotation.append(figure);
@@ -780,33 +777,46 @@
         figure.append(diagram(values, 5, true), element('figcaption', '', label));
         padding.append(figure);
       }
-      for (const mode of ['clip', 'magnitude', 'signed']) {
-        const intensity = $(`faq-intensity-${mode}`);
-        const table = element('table');
-        const caption = element('caption', '', mode === 'signed'
-          ? 'Example Mapping (S = 255)' : 'Example Mapping');
-        table.append(caption);
-        const head = element('thead'), header = element('tr');
-        const rawValues = [-255, -100, 0, 100, 255];
-        for (const raw of rawValues) {
-          const cell = element('th', '', String(raw));
-          cell.scope = 'col';
-          cell.setAttribute('aria-label', `Raw result ${raw}`);
-          header.append(cell);
-        }
-        head.append(header); table.append(head);
-        const body = element('tbody'), row = element('tr');
-        for (const raw of rawValues) {
-          const v = displayValue(raw, mode, 255);
-          const cell = element('td', '', String(v));
-          cell.style.backgroundColor = gray(v);
-          cell.style.color = v < 118 ? '#fff' : '#111';
-          cell.setAttribute('aria-label', `Displayed intensity ${v}`);
-          row.append(cell);
-        }
-        body.append(row); table.append(body);
-        intensity.append(table, element('p', '', 'Raw Result Above · Displayed Intensity Inside Each Swatch'));
+      buildMappingPlot();
+    }
+
+    function buildMappingPlot() {
+      // Actual clipped/rounded transfer function, with one horizontal segment per integer level.
+      const ns = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(ns, 'svg');
+      svg.setAttribute('viewBox', '0 0 640 290');
+      svg.setAttribute('role', 'img');
+      svg.setAttribute('aria-label', 'Clipping and quantization: output is zero below zero, rises in unit steps and saturates at 255');
+      const xMin = -32, xMax = 287, yMin = -12, yMax = 267;
+      const left = 54, top = 14, width = 568, height = 224;
+      const X = v => left + (v - xMin) / (xMax - xMin) * width;
+      const Y = v => top + (yMax - v) / (yMax - yMin) * height;
+      function add(tag, attrs, content) {
+        const node = document.createElementNS(ns, tag);
+        for (const [key, val] of Object.entries(attrs)) node.setAttribute(key, val);
+        if (content !== undefined) node.textContent = content;
+        svg.append(node);
+        return node;
       }
+      for (const v of [-32, 0, 64, 128, 192, 255, 287]) {
+        add('line', { x1: X(v), x2: X(v), y1: top, y2: top + height, class: 'ke-plot-grid' });
+        add('text', { x: X(v), y: top + height + 18, 'text-anchor': 'middle' }, v);
+      }
+      for (const v of [0, 64, 128, 192, 255]) {
+        add('line', { x1: left, x2: left + width, y1: Y(v), y2: Y(v), class: 'ke-plot-grid' });
+        add('text', { x: left - 6, y: Y(v) + 4, 'text-anchor': 'end' }, v);
+      }
+      add('path', { d: `M${left},${top}V${top + height}H${left + width}`, class: 'ke-plot-axis' });
+      add('text', { x: left + width / 2, y: 279, 'text-anchor': 'middle' }, 'Raw Result y');
+      add('text', { transform: 'translate(15 126) rotate(-90)', 'text-anchor': 'middle' }, 'Displayed Intensity ŷ');
+      let path = '';
+      for (let v = 0; v <= 255; v++) {
+        const a = v === 0 ? xMin : v - .5;
+        const b = v === 255 ? xMax : v + .5;
+        path += `M${X(a)},${Y(v)}H${X(b)}`;
+      }
+      add('path', { d: path, class: 'ke-plot-curve' });
+      $('faq-clipping-plot').append(svg);
     }
 
     function setImage(image, width, height) {
@@ -816,6 +826,7 @@
       state.loading = false;
       state.revealed = 0;
       state.pinned = 0;
+      setLocked(false);
       state.hover = null;
       state.inspected = -1;
       for (const canvas of [input, output]) {
@@ -843,15 +854,23 @@
       recompute();
     }
 
+    function updateResolutionLabels(choice) {
+      for (const option of $('resolution').options) {
+        option.textContent = `${option.value === 'low' ? 'Low' : 'High'} (${imageResolution(choice, option.value)} px)`;
+      }
+    }
+
     function loadImage() {
       stop();
       const id = ++state.loadId;
       const choice = $('image').value;
-      const resolution = +$('resolution').value;
+      const level = $('resolution').value;
+      const resolution = imageResolution(choice, level);
+      updateResolutionLabels(choice);
       state.loading = true;
       setControls();
       setError('error', '');
-      if (!['rocky', 'achilles'].includes(choice)) {
+      if (!isPhoto(choice)) {
         setImage(syntheticImage(choice, resolution), resolution, resolution);
         return;
       }
@@ -880,7 +899,9 @@
         if (id !== state.loadId) return;
         $('image').value = 'shapes';
         setError('error', 'The selected photo could not be loaded. Shapes are shown instead.');
-        setImage(syntheticImage('shapes', resolution), resolution, resolution);
+        const fallbackResolution = imageResolution('shapes', level);
+        updateResolutionLabels('shapes');
+        setImage(syntheticImage('shapes', fallbackResolution), fallbackResolution, fallbackResolution);
       }
       photo.onerror = fallback;
       photo.src = root.dataset[choice];
@@ -893,7 +914,7 @@
       return y * state.width + x;
     }
 
-    $('filter').addEventListener('change', () => setPreset($('filter').value, true));
+    $('filter').addEventListener('change', () => setPreset($('filter').value));
     $('size').addEventListener('change', () => {
       const oldSize = state.size;
       state.size = +$('size').value;
@@ -902,7 +923,7 @@
         state.weights = resizeKernel(state.weights, oldSize, state.size);
         makeEditor();
         recompute();
-      } else setPreset(state.preset, false);
+      } else setPreset(state.preset);
     });
     $('divisor').addEventListener('change', () => {
       const value = $('divisor').valueAsNumber;
@@ -929,17 +950,8 @@
       setError('kernel-error', '');
       recompute();
     });
-    $('restore').addEventListener('click', () => setPreset(state.lastPreset, true));
-    for (const name of ['padding', 'operation']) $(name).addEventListener('change', recompute);
-    $('display').addEventListener('change', () => {
-      stop();
-      state.hover = null;
-      updateKernelSummary();
-      if (!state.image || state.loading) return;
-      makeRendered();
-      reveal(state.revealed, true);
-      inspect(state.pinned, true);
-    });
+    $('restore').addEventListener('click', () => setPreset(state.lastPreset));
+    $('padding').addEventListener('change', recompute);
     for (const name of ['image', 'resolution']) $(name).addEventListener('change', loadImage);
     $('play').addEventListener('click', start);
     $('step').addEventListener('click', () => {
@@ -956,42 +968,43 @@
     $('seek').addEventListener('input', () => {
       stop(); reveal(+$('seek').value); pin(Math.max(0, state.revealed - 1));
     });
-    const updateSpeed = () => { $('rate').textContent = SPEEDS[+$('speed').value].toLocaleString(); };
-    $('speed').addEventListener('input', updateSpeed);
-    updateSpeed();
+
 
     for (const canvas of [input, output]) {
       canvas.addEventListener('pointermove', event => {
-        if (state.playing || state.loading || !state.image || event.pointerType === 'touch') return;
+        if (state.playing || state.locked || state.loading || !state.image || event.pointerType === 'touch') return;
         const index = pointerIndex(canvas, event);
         if (state.hover === index) return;
         state.hover = index;
         inspect(index, true);
       });
       canvas.addEventListener('pointerleave', () => {
-        if (state.hover === null) return;
+        if (state.locked || state.hover === null) return;
         state.hover = null;
         inspect(state.pinned, true);
       });
       canvas.addEventListener('click', event => {
-        if (!state.loading && state.image) pin(pointerIndex(canvas, event));
+        if (state.loading || !state.image) return;
+        const wasLocked = state.locked;
+        pin(pointerIndex(canvas, event));
+        setLocked(!wasLocked);
       });
       canvas.addEventListener('keydown', event => {
         const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
         if (!moves[event.key] || state.loading || !state.image) return;
         event.preventDefault();
-        const [x, y] = xy(state.pinned), [dx, dy] = moves[event.key];
+        const [x, y] = xy(state.inspected), [dx, dy] = moves[event.key];
+        setLocked(true);
         pin(Math.min(state.height - 1, Math.max(0, y + dy)) * state.width + Math.min(state.width - 1, Math.max(0, x + dx)));
       });
     }
     window.addEventListener('resize', () => {
       if (state.image && !state.loading && state.inspected >= 0) drawSelection(state.inspected);
-      fitMapping();
     });
     connectMathJax();
     buildFaq();
     makeInspector();
-    setPreset($('filter').value, true);
+    setPreset($('filter').value);
     loadImage();
   }
 
