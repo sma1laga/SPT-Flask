@@ -713,13 +713,18 @@ body.demo-sidebar-collapsed .main-content {
   margin-top: 20px;
 }
 .footer .social-icons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
   margin-bottom: 10px;
 }
 .footer .social-icons a {
-  margin: 0 8px;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
 }
 .footer .social-icons a img {
+  display: block;
   width: 24px;
   height: 24px;
   filter: var(--icon-filter, none);
@@ -727,6 +732,19 @@ body.demo-sidebar-collapsed .main-content {
 }
 .footer .social-icons a:hover img {
   filter: brightness(1.2);
+}
+/* The official EELISA wordmark is not a square icon. */
+.footer .social-icons a img.eelisa-logo {
+  width: auto;
+  height: 24px;
+  object-fit: contain;
+  border-radius: 0;
+  filter: none;
+}
+body.dark-mode .footer .social-icons a img.eelisa-logo {
+  background: #fff;
+  padding: 0 2px;
+  box-sizing: content-box;
 }
 .footer .legal-links {
   margin-top: 5px;
