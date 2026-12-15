@@ -1,181 +1,166 @@
 {% extends "base.html" %}
-{% block title %}Convolution Explorer{% endblock %}
+{% set page_title = "Convolution Explorer | Signal Processing Toolkit" %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/kernel.css') }}">
+{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/kernel.css') }}">
-<div class="main-container">
-<h2 class="headline">Convolution Explorer</h2>
+<div id="ke-demo" class="ke" data-rocky="{{ demo_img }}"
+     data-achilles="{{ url_for('static', filename='images/achilles.png') }}">
+  <header class="ke-heading">
+    <h1>Convolution Explorer</h1>
+    <p>How does a small kernel blur an image, sharpen its details or reveal its edges? Follow the animation to see the filtered image emerge one pixel at a time. While paused, hover over either image to explore the underlying calculation; click either image to lock the selection, and click again to unlock it. Use the arrow keys to move between neighbors. Experiment with different filters and padding methods to see what changes.</p>
+  </header>
 
-<!-- canvases ---------------------------------------------------- -->
-<div class="canvas-wrap">
-  <div class="card">
-    <h4>Original</h4>
+  <section class="ke-panel" aria-label="Filter settings">
+    <div class="ke-settings-layout">
+      <div class="ke-settings">
+        <label>Image
+          <select id="ke-image">
+            <option value="rocky">Rocky</option>
+            <option value="achilles" selected>Achilles</option>
+            <option value="shapes">Shapes</option>
+            <option value="step">Steps</option>
+            <option value="impulse">Single Pixel</option>
+            <option value="constant">Constant</option>
+            <option value="checker">Checkerboard</option>
+          </select>
+        </label>
+        <label>Resolution
+          <select id="ke-resolution">
+            <option value="low" selected>Low (64 px)</option>
+            <option value="high">High (256 px)</option>
+          </select>
+        </label>
+        <label>Filter
+          <select id="ke-filter">
+            <option value="identity">Identity</option>
+            <option value="box">Box Blur</option>
+            <option value="gaussian" selected>Gaussian Blur</option>
+            <option value="horizontal">Horizontal Edges</option>
+            <option value="vertical">Vertical Edges</option>
+            <option value="sharpen">Sharpen</option>
+            <option value="laplace">Laplacian</option>
+            <option value="emboss">Emboss</option>
+            <option value="custom">Custom Kernel</option>
+          </select>
+        </label>
+        <label>Kernel Size
+          <select id="ke-size"><option value="3">3 × 3</option><option value="5">5 × 5</option></select>
+        </label>
+        <label>Padding
+          <select id="ke-padding">
+            <option value="zero">Zero</option>
+            <option value="reflect" selected>Reflection</option>
+            <option value="replicate">Replication</option>
+          </select>
+        </label>
+      </div>
+      <div class="ke-editor-section" id="ke-editor">
+        <div class="ke-editor">
+          <div class="ke-editor-grid">
+            <span class="ke-divisor-factor" id="ke-editor-factor" aria-label="Inverse divisor"><span>1</span><span id="ke-editor-factor-value">16</span></span>
+            <div id="ke-weights" class="ke-matrix ke-weights" aria-label="Editable kernel coefficients"></div>
+          </div>
+          <div class="ke-editor-controls">
+            <label>Divisor D <input type="number" id="ke-divisor" value="16" step="any" min="0.000001"></label>
+            <div class="ke-actions"><button type="button" id="ke-normalize">Normalize Sum</button><button type="button" id="ke-restore">Restore Preset</button></div>
+            <p id="ke-kernel-error" class="ke-error" role="alert" hidden></p>
+          </div>
+        </div>
+      </div>
 
-    <!-- stacked canvases: image + transparent overlay -->
-    <div class="canvas-stack">
-      <canvas id="orig"   width="300" height="300"></canvas>
-      <canvas id="hilite" width="300" height="300"></canvas>
     </div>
-  </div>
+    <p id="ke-error" class="ke-error" role="alert" hidden></p>
+  </section>
 
-  <div class="card">
-    <h4>Filtered</h4>
-    <canvas id="result" width="300" height="300"></canvas>
-  </div>
+  <section class="ke-panel ke-visualization" aria-label="Animated image filtering">
+    <div class="ke-transport">
+      <div class="ke-actions">
+        <button type="button" class="ke-primary" id="ke-play">▶ Play</button>
+        <button type="button" id="ke-step">Step +1</button>
+        <button type="button" id="ke-reset">Reset</button>
+        <button type="button" id="ke-all">Show Full Result</button>
+      </div>
+      <label class="ke-range-label">Speed
+        <input id="ke-speed" type="range" min="0" max="8" value="5" step="1" aria-label="Animation speed">
+      </label>
+      <div class="ke-range-label ke-progress-label">
+        <input id="ke-seek" type="range" min="0" max="1" value="0" step="1" aria-label="Number of revealed pixels">
+      </div>
+    </div>
+    <div class="ke-image-pair">
+      <div class="ke-image-card">
+        <div class="ke-image-title"><h2>Input Image \(x\)</h2></div>
+        <div class="ke-image-frame" id="ke-input-frame">
+          <div class="ke-canvas-stack">
+            <canvas id="ke-input" tabindex="0" aria-label="Input Image. Click to lock or unlock a pixel; use arrow keys to move."></canvas>
+            <canvas id="ke-input-overlay" class="ke-overlay" aria-hidden="true"></canvas>
+          </div>
+        </div>
+      </div>
+      <div class="ke-image-card">
+        <div class="ke-image-title"><h2>Filtered Image \(\hat y\)</h2></div>
+        <div class="ke-image-frame" id="ke-output-frame">
+          <div class="ke-canvas-stack">
+            <canvas id="ke-output" tabindex="0" aria-label="Filtered Image. Click to lock or unlock a pixel; use arrow keys to move."></canvas>
+            <canvas id="ke-output-overlay" class="ke-overlay" aria-hidden="true"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="ke-selection-status" id="ke-selection-status">Click Either Image to Lock Selection</div>
+    <div class="ke-inspector" id="ke-calculation" role="group" aria-label="Pixel Calculation">
+      <div class="ke-calculation">
+        <div class="ke-matrix-panel"><h3>Input Patch <span id="ke-position" class="ke-position"></span></h3><div id="ke-patch" class="ke-matrix"></div></div>
+        <div class="ke-operator ke-normalized-operator" aria-label="Elementwise multiplication by the kernel divided by D"><span aria-hidden="true">⊙</span><span class="ke-divisor-factor" id="ke-factor"><span>1</span><span id="ke-factor-value">16</span></span></div>
+        <div class="ke-matrix-panel"><h3>Flipped Kernel \(h\)</h3><div id="ke-applied" class="ke-matrix"></div></div>
+        <span class="ke-operator" aria-hidden="true">=</span>
+        <div class="ke-matrix-panel"><h3>Products</h3><div id="ke-products" class="ke-matrix"></div></div>
+      </div>
+      <div class="ke-equation mathjax_ignore" aria-label="Numerical Pixel Calculation">
+        <div class="ke-equation-line ke-sum-line"><span id="ke-equation-prefix" class="ke-math">—</span><span id="ke-terms" class="ke-terms"></span><span class="ke-equation-result"><span id="ke-equation-suffix" class="ke-math">—</span><span class="ke-result-transition" title="Clipping and rounding" aria-label="Clipping and rounding">→</span><span id="ke-displayed-result" class="ke-math ke-displayed-value">—</span></span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ke-panel ke-faq" aria-labelledby="ke-faq-title">
+    <h2 id="ke-faq-title">FAQ</h2>
+    <details>
+      <summary>What Does Each Filter Do?</summary>
+      <div id="ke-faq-filters" class="ke-faq-filters"></div>
+    </details>
+    <details>
+      <summary>How Does Convolution Work?</summary>
+      <p>Let \(x[i,j]\) denote the input image, \(y[i,j]\) the unrounded output, \(h[m,n]\) the stored kernel weights and \(k\) the odd kernel size. The index \(i\) increases to the right and \(j\) increases downwards. Set \(r=(k-1)/2\).</p>
+      <div class="ke-formula">\[y[i,j]=\frac{1}{D}\sum_{m=-r}^{r}\sum_{n=-r}^{r}x_{\mathrm{ext}}[i+m,j+n]h[-m,-n]\]</div>
+      <p>The extended image \(x_{\mathrm{ext}}\) includes the chosen padding. Multiplying the centered input patch element by element requires a kernel rotated by 180°. Each product includes the factor \(1/D\), and the sum of those products gives \(y[i,j]\).</p>
+      <div id="ke-faq-rotation" class="ke-faq-diagrams"></div>
+      <p><strong>Try It:</strong> Select Single Pixel and a 3 × 3 Custom Kernel. Set one off-center weight to 1, all others to 0, and D = 1. Show the full result: the impulse response has the same orientation as the stored kernel. Inspect the input patch to see the flipped kernel used in the multiplication.</p>
+    </details>
+    <details>
+      <summary>How Does Padding Work?</summary>
+      <p>Padding extends an image beyond its edges so that every original pixel has an output. The diagrams show a 3 × 3 image surrounded by one pixel of padding. The outlined interior is the original image.</p>
+      <div id="ke-faq-padding" class="ke-faq-diagrams"></div>
+      <p><strong>Zero:</strong> outside samples are 0. Useful for assuming a black exterior, but it can create artificial borders. <strong>Reflection:</strong> mirrors samples without repeating the edge pixel (reflect-101); often useful for smoothing natural images. <strong>Replication:</strong> copies the nearest boundary sample; useful when the intensity should continue unchanged beyond an edge.</p>
+      <p><strong>Try It:</strong> Choose Constant and Box Blur, inspect the top-left pixel, then change padding. Zero padding lowers the corner average; reflection and replication leave it unchanged. With Rocky or Achilles, inspect a nonuniform edge region to see how reflected and replicated samples differ.</p>
+    </details>
+    <details>
+      <summary>How Does a Raw Result Become a Displayed Intensity?</summary>
+      <p>The raw result \(y[i,j]\) is clipped to the range 0–255 and rounded to the nearest integer (half-integers round up) to obtain the displayed 8-bit intensity \(\hat y[i,j]\).</p>
+      <div class="ke-formula ke-output-formula">\[\hat y[i,j]=\begin{cases}0,&amp;y[i,j]&lt;0\\\lfloor y[i,j]+\tfrac12\rfloor,&amp;0\leq y[i,j]\leq255\\255,&amp;y[i,j]&gt;255\end{cases}\]</div>
+      <figure class="ke-faq-mapping-plot"><div id="ke-faq-clipping-plot"></div><figcaption>Clipping and Quantization</figcaption></figure>
+      <p><strong>Try It:</strong> Select Steps and an edge filter, then inspect a boundary pixel. Compare the raw result and displayed intensity. With Box Blur, inspect a fractional average to see how it rounds to an integer.</p>
+    </details>
+    <details>
+      <summary>What Is the Divisor D?</summary>
+      <p>The calculation uses the entered kernel weights rotated by 180°. The factor 1/D is applied once to every weight. Each product includes that factor, and their sum gives the raw result \(y[i,j]\). Weights summing to D preserve constant regions away from zero-padded boundaries; zero-sum kernels reject constant signals. Normalize Sum sets D to the sum of the entered weights when it is positive and in range.</p>
+    </details>
+  </section>
+  <noscript><p>JavaScript is required for this interactive demo.</p></noscript>
 </div>
-
-<!-- kernel grid & heatmap -------------------------------------- -->
-<h4 class="section-title">Kernel (3 × 3)</h4>
-<div id="kernel-ui" class="kernel-grid"></div>
-<canvas id="kernelCanvas" width="90" height="90"></canvas>
-
-<!-- Σ readout --------------------------------------------------- -->
-<p class="sum-readout">
-  Σ&nbsp;=&nbsp;<span id="sum-val">0</span>
-</p>
-
-<!-- controls ---------------------------------------------------- -->
-<div class="controls">
-  <select id="kernel-select">
-    <option value="identity">Identity</option>
-    <option value="blur">Box‑Blur 3×3</option>
-    <option value="gauss">Gaussian 3×3</option>
-    <option value="sharpen">Sharpen</option>
-    <option value="edge">Edge Detect</option>
-    <option value="emboss">Emboss</option>
-    <option value="outline">Outline</option>
-  </select>
-
-  <button id="play">Play ▶</button>
-  <button id="step">Step ➔</button>
-
-  <label class="speed-label">
-    Patches / frame
-    <input type="range" id="speed" min="1" max="50" value="8">
-  </label>
-</div>
-</div>
-<!-- ─────────────────────  THEORY  ───────────────────── -->
-<section class="theory">
-
-  <h3 class="theory-headline">How a 3 × 3 convolution really works</h3>
-
-  <article class="theory-card">
-    <h4>1 Discrete convolution</h4>
-    <p>
-      For every pixel location <em>(x, y)</em> we slide the kernel
-      over the image and compute
-    </p>
-    <p class="formula">
-      $$\;g(x,y)=\frac{1}{N}\sum_{i=-1}^{1}\sum_{j=-1}^{1}
-          k(i,j)\;f\bigl(x+i,\;y+j\bigr)$$
-    </p>
-    <p>
-      where <span class="sym">f</span> is the original image,
-      <span class="sym">k</span> the 3 × 3 kernel,
-      <span class="sym">g</span> the filtered image&nbsp;and&nbsp;
-      \(N = \mathrm{norm}\).
-    </p>
-    <p>
-      The demo evaluates that equation on <em>all three colour
-      channels</em> independently, so hues survive blurs and emboss.
-    </p>
-  </article>
-
-  <article class="theory-card">
-    <h4>2 Why the <em>norm</em> matters</h4>
-    <p>
-      Without the divisor <span class="sym">N</span>,
-      even a simple blur would brighten the image – nine positive numbers
-      sum to something bigger than the originals.
-      Setting <span class="sym">N = ∑ k(i,j)</span>
-      preserves the average brightness.
-    </p>
-    <figure class="blur-demo">
-      <!-- left: original mid‑grey • right: same square after 3×3 box‑blur -->
-      <svg width="220" height="100" viewBox="0 0 220 100"
-           xmlns="http://www.w3.org/2000/svg">
-        <!-- original -->
-        <rect x="0"  y="10" width="80" height="80" fill="#808080"/>
-        <!-- blurred copy -->
-        <defs>
-          <filter id="blur3" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="8"/>
-          </filter>
-        </defs>
-        <rect x="110" y="10" width="80" height="80" fill="#808080"
-              filter="url(#blur3)"/>
-        <!-- labels -->
-        <text x="40"  y="95" text-anchor="middle" font-size="10"
-              fill="#555">original</text>
-        <text x="150" y="95" text-anchor="middle" font-size="10"
-              fill="#555">blurred</text>
-      </svg>
-    
-      <figcaption>
-        Box‑Blur with norm = 9 keeps mid‑grey unchanged.
-      </figcaption>
-    </figure>
-    
-  </article>
-
-  <article class="theory-card">
-    <h4>3 Negative weights &amp; edges</h4>
-    <p>
-      Kernels whose weights sum to&nbsp;0 act as <em>high‑pass filters</em>:
-      positive cells amplify intensity jumps while negative cells suppress
-      flat regions. That makes edges pop out:
-    </p>
-    <p class="formula">
-      $$\small
-        \left[\begin{array}{rrr}
-        -1&-1&-1\\[-4pt]-1&\phantom{-}8&-1\\[-4pt]-1&-1&-1
-        \end{array}\right] * f
-        \;=\;\text{bright outline}
-      $$
-    </p>
-    <p>
-      Flip all signs and you get a dark outline instead (our
-      <em>Outline</em> preset).
-    </p>
-  </article>
-
-  <article class="theory-card">
-    <h4>4 Separable kernels</h4>
-    <p>
-      Some blurs (e.g.&nbsp;Gaussian) can be written as the outer product
-      of two 1‑D vectors:
-    </p>
-    <p class="formula">
-      $$\small
-        \begin{bmatrix}1\\2\\1\end{bmatrix}
-        \begin{bmatrix}1&2&1\end{bmatrix} =
-        \begin{bmatrix}1&2&1\\2&4&2\\1&2&1\end{bmatrix}
-      $$
-    </p>
-    <p>
-      Convolving first along x, then along y runs in
-      \(2 × 3\) operations per pixel instead of \(3 × 3 = 9\).
-      Our demo keeps the maths transparent, but real‑time filters
-      (camera apps, GPUs) always exploit that trick.
-    </p>
-  </article>
-
-  <article class="theory-card">
-    <h4>5 Stability &amp; clamping</h4>
-    <p>
-      After summation we clamp each channel to 0‒255.
-      That prevents overflow (“wraparound”) and underflow
-      (“negative light”). With float textures you’d omit
-      the clamp to keep full dynamic range for later passes.
-    </p>
-  </article>
-
-</section>
-
 {% endblock %}
 
 {% block scripts %}
-<script>const DEMO_SRC = "{{ demo_img }}";</script>
-<script src="{{ url_for('static', filename='js/kernel_animator.js') }}"></script>
+<script defer src="{{ url_for('static', filename='js/kernel_animator.js') }}"></script>
 {% endblock %}
