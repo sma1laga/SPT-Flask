@@ -9,7 +9,7 @@
   <div class="card ift-workspace">
     <aside class="ift-controls" aria-label="Transform settings">
       <h2>Settings</h2>
-      <label>Image <select id="ift-image"><option value="peppers">Peppers</option><option value="pirate">Pirate</option><optgroup label="Illustrative Patterns">{% for name, title in generated_images.items() %}<option value="{{ name }}">{{ title }}</option>{% endfor %}</optgroup></select></label>
+      <label>Image <select id="ift-image"><option value="peppers">Peppers</option><option value="pirate">Pirate</option><option value="cameraman">Cameraman</option><optgroup label="Illustrative Patterns">{% for name, title in generated_images.items() %}<option value="{{ name }}">{{ title }}</option>{% endfor %}</optgroup></select></label>
       <label>Transform <select id="ift-mode"><option value="dft">2D Fourier Transform</option><option value="dct">Block-Based DCT</option></select></label>
       <div id="ift-dft-controls" class="ift-controls">
         <label class="ift-slider-label"><span class="ift-slider-heading"><span>Noise Intensity \(\sigma_n\)</span><output id="ift-noise-value">0</output></span>
@@ -105,10 +105,10 @@
       <p>\[\eta(\mathcal R)=\frac{\sum_{(k_1,k_2)\in\mathcal R}|X[k_1,k_2]|^2}{\sum_{k_1,k_2}|X[k_1,k_2]|^2}\]</p>
       <div class="ift-faq-samples">
         {% for region in faq.regions %}
-        <figure><div class="ift-faq-region"><img src="{{ faq.effects[0].spectrum }}" alt="Fourier spectrum with {{ region.width }} percent region"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="{{ region.start }}" y="{{ region.start }}" width="{{ region.extent }}" height="{{ region.extent }}" fill="#ffcf33" fill-opacity=".12" stroke="#ffcf33" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg></div><figcaption>{{ region.width }}% Width<br>{{ region.energy }}% Energy</figcaption></figure>
+        <figure><div class="ift-faq-region"><img src="{{ faq.effects[0].spectrum }}" alt="Fourier spectrum with {% if region.width == 0 %}DC only{% else %}{{ region.width }} percent region{% endif %}"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="{{ region.start }}" y="{{ region.start }}" width="{{ region.extent }}" height="{{ region.extent }}" fill="#ffcf33" fill-opacity=".12" stroke="#ffcf33" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg></div><figcaption>{% if region.width == 0 %}DC Only{% else %}{{ region.width }}% Width{% endif %}<br>{{ region.energy }}% Energy</figcaption></figure>
         {% endfor %}
       </div>
-      <p>A steep initial rise means the image's energy is concentrated at low frequencies. At zero width the region still includes the DC bin, so mean brightness can dominate the energy fraction.</p>
+      <p>A steep initial rise means the image's energy is concentrated at low frequencies. The first region contains only the DC bin, which represents mean brightness and can dominate the energy fraction.</p>
       <p><strong>Try It:</strong> Hover along the energy curve to see which frequency bins contribute. Compare a blurred image with a noisy image.</p>
     </details>
     <details><summary>How Does the Block DCT Work?</summary>

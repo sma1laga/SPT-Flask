@@ -11,7 +11,7 @@ from scipy.fft import dctn, idctn
 from scipy.ndimage import gaussian_filter
 
 image_frequency_transforms_bp = Blueprint("image_frequency_transforms", __name__)
-IMAGES = {"peppers": "peppers.tiff", "pirate": "pirate.tiff"}
+IMAGES = {"peppers": "peppers.tiff", "pirate": "pirate.tiff", "cameraman": "cameraman.tif"}
 GENERATED_IMAGES = {"vertical_stripes": "Vertical Stripes", "horizontal_stripes": "Horizontal Stripes",
                     "diagonal_stripes": "Diagonal Stripes", "checkerboard": "Checkerboard",
                     "gradient": "Gradient"}
@@ -37,7 +37,7 @@ def load_image(name):
     return _load_image(str(current_app.static_folder), name)
 
 
-@lru_cache(maxsize=7)
+@lru_cache(maxsize=len(IMAGES) + len(GENERATED_IMAGES))
 def _load_image(static_folder, name):
     if name in GENERATED_IMAGES:
         array = generated_image(name)

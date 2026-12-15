@@ -62,3 +62,38 @@ def test_faq_examples_are_valid_and_consistent():
         assert decode_png(example['image']).shape == (8, 8)
     np.testing.assert_array_equal(decode_png(faq['reconstructions'][-1]['image']),
                                   decode_png(faq['effects'][0]['image']))
+
+
+@pytest.mark.parametrize('mode', ['dft', 'dct'])
+def test_cameraman_update(mode):
+    from main import create_app
+
+    app = create_app()
+    app.config['TESTING'] = True
+    with app.test_client() as client:
+        response = client.post('/discrete/image-frequency-transforms/update',
+                               json={'image': 'cameraman', 'mode': mode})
+    assert response.status_code == 200
+    result = response.get_json()
+    original = decode_png(result['original'])
+    assert original.ndim == 2 and original.std() > 0
+    if mode == 'dct':
+        np.testing.assert_array_equal(decode_png(result['reconstruction']), original)
+        assert result['retained_energy'] == pytest.approx(1.0)
+        assert result['psnr'] is None
+    else:
+        assert result['processed'] == result['original']
+        assert result['energy'] == result['original_energy']
+
+
+def test_cameraman_option_and_dc_only_faq_label():
+    from main import create_app
+
+    app = create_app()
+    app.config['TESTING'] = True
+    with app.test_client() as client:
+        response = client.get('/discrete/image-frequency-transforms/')
+    assert response.status_code == 200
+    assert b'<option value="cameraman">Cameraman</option>' in response.data
+    assert b'<figcaption>DC Only<br>' in response.data
+    assert b'<figcaption>0% Width<br>' not in response.data
