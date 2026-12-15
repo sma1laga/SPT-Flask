@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/image_frequency_transforms.css') }}">
+{% endblock %}
+{% block content %}
+<div class="image-transforms" data-requires-mathjax="true" data-update-url="{{ url_for('image_frequency_transforms.update') }}">
+  <h1>Image Frequency Transforms</h1>
+  <p class="ift-intro">What happens to spatial frequencies when an image is blurred or corrupted by noise? Explore the 2D Fourier transform, then use the block-based DCT to reconstruct an image from selected frequencies. Hover over either the reconstructed image or the tiled DCT coefficients to compare corresponding blocks.</p>
+  <div class="card ift-workspace">
+    <aside class="ift-controls" aria-label="Transform settings">
+      <h2>Settings</h2>
+      <label>Image <select id="ift-image"><option value="peppers">Peppers</option><option value="pirate">Pirate</option><option value="cameraman">Cameraman</option><optgroup label="Illustrative Patterns">{% for name, title in generated_images.items() %}<option value="{{ name }}">{{ title }}</option>{% endfor %}</optgroup></select></label>
+      <label>Transform <select id="ift-mode"><option value="dft">2D Fourier Transform</option><option value="dct">Block-Based DCT</option></select></label>
+      <div id="ift-dft-controls" class="ift-controls">
+        <label class="ift-slider-label"><span class="ift-slider-heading"><span>Noise Intensity \(\sigma_n\)</span><output id="ift-noise-value">0</output></span>
+          <input id="ift-noise" type="range" min="0" max="50" step="1" value="0"></label>
+        <label class="ift-slider-label"><span class="ift-slider-heading"><span>Blur Intensity \(\sigma_b\)</span><output id="ift-blur-value">0</output></span>
+          <input id="ift-blur" type="range" min="0" max="10" step="0.5" value="0"></label>
+        <div class="ift-model">
+          <h3>Signal Model</h3>
+          <p>\(y=h_{\sigma_b}*x+\sigma_n z\)</p>
+          <p>\(z\): Gaussian Noise<br>\(h\): Gaussian Blur Kernel</p>
+        </div>
+      </div>
+      <div id="ift-dct-controls" class="ift-controls" hidden>
+        <label>Block Size <select id="ift-size">{% for size in block_sizes %}<option value="{{ size }}" {% if size == 8 %}selected{% endif %}>{{ size }} × {{ size }}</option>{% endfor %}</select></label>
+        <div class="ift-presets">
+          <button type="button" id="ift-all">All Coefficients</button>
+          <button type="button" id="ift-dc">DC Only</button>
+          <button type="button" id="ift-low">Low Frequencies</button>
+          <button type="button" id="ift-none">Clear</button>
+        </div>
+        <label class="ift-slider-label"><span class="ift-slider-heading"><span>Square Selection</span><output id="ift-square-value">8 × 8</output></span>
+          <input id="ift-square" type="range" min="0" max="8" step="1" value="8" aria-describedby="ift-square-help"></label>
+        <p id="ift-square-help">Keep the upper-left \(L\times L\) coefficients</p>
+        <figure class="ift-mask-panel">
+          <figcaption>Coefficient Mask</figcaption>
+          <canvas id="ift-mask" width="768" height="768" tabindex="0" aria-label="Coefficient mask; arrow keys move, space selects"></canvas>
+          <button type="button" id="ift-enlarge-mask" hidden>Enlarge Mask</button>
+          <output id="ift-selection"></output>
+          <p id="ift-mask-help">Click a cell to toggle</p>
+        </figure>
+      </div>
+      <p id="ift-status" role="status" aria-live="polite"></p>
+    </aside>
+    <div class="ift-results">
+      <section id="ift-dft">
+        <h2>2D Fourier Transform</h2>
+        <div class="ift-grid">
+          <figure><figcaption>Original Image</figcaption><img id="ift-original" alt="Original grayscale image"></figure>
+          <figure><figcaption>Original Spectrum \(|X|\)</figcaption><img id="ift-original-spectrum" alt="Original Fourier magnitude"></figure>
+          <figure><figcaption>Processed Image</figcaption><img id="ift-processed" alt="Processed image"></figure>
+          <figure><figcaption>Processed Spectrum \(|Y|\)</figcaption><div class="ift-image-frame"><img id="ift-spectrum" alt="Processed Fourier magnitude"><svg id="ift-spectrum-overlay" aria-hidden="true" preserveAspectRatio="xMidYMid meet"><rect id="ift-spectrum-square" fill="#ffcf33" fill-opacity="0.12" stroke="#ffcf33" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg></div></figure>
+        </div>
+        <div class="ift-energy-panel">
+          <h3>Energy Compactness</h3>
+          <p><span class="ift-legend">━ Original &nbsp; ┄ Processed</span> · DC included</p>
+          <svg id="ift-energy" viewBox="0 0 540 240" role="img" aria-label="Cumulative spectral energy curves; hover to inspect the frequency region"></svg>
+        </div>
+      </section>
+      <section id="ift-dct" hidden>
+        <h2>Block-Based DCT</h2>
+        <div class="ift-metrics"><p>Retained Energy <strong><output id="ift-retained">—</output></strong></p><p>PSNR <strong><output id="ift-psnr">—</output></strong></p></div>
+        <div class="ift-grid ift-dct-grid">
+          <figure><figcaption>Original Image</figcaption><img id="ift-dct-original" alt="Original grayscale image"></figure>
+          <figure><figcaption>Reconstructed Image</figcaption><div class="ift-image-frame"><img id="ift-reconstruction" alt="Reconstructed image; hover to inspect the corresponding DCT block"><svg id="ift-reconstruction-overlay" aria-hidden="true"><rect id="ift-reconstruction-block" fill="#ffcf33" fill-opacity="0.12" stroke="#ffcf33" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg></div></figure>
+          <figure><figcaption>Block DCT Coefficients</figcaption><div class="ift-image-frame"><img id="ift-coefficients" alt="Tiled block DCT magnitudes; hover to inspect both blocks, click to select significant coefficients"><svg id="ift-coefficients-overlay" aria-hidden="true"><rect id="ift-coefficients-block" fill="#ffcf33" fill-opacity="0.12" stroke="#ffcf33" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg></div></figure>
+          <figure><figcaption>Coefficient Energy</figcaption><img id="ift-frequency-energy" alt="Aggregated energy by DCT index"></figure>
+        </div>
+      </section>
+    </div>
+  </div>
+  <section class="card ift-theory">
+    <h2>Frequently Asked Questions</h2>
+    <details><summary>What Does a 2D Fourier Transform Show?</summary>
+      <p>How can you tell the direction and spacing of stripes without looking at the image itself? The 2D DFT expresses an image as a sum of complex exponentials:</p>
+      <p>\[X[k_1,k_2]=\sum_{n_1=0}^{N_1-1}\sum_{n_2=0}^{N_2-1}x[n_1,n_2]e^{-j2\pi(k_1n_1/N_1+k_2n_2/N_2)}\]</p>
+      {% for example in faq.gratings %}
+      <div class="ift-faq-example"><h3>{{ example.label }}</h3><div class="ift-faq-pair">
+        <figure><img src="{{ example.image }}" alt="{{ example.label }}"><figcaption>Image</figcaption></figure>
+        <figure><img src="{{ example.spectrum }}" alt="Fourier spectrum of {{ example.label }}"><figcaption>Fourier Spectrum</figcaption></figure>
+      </div></div>
+      {% endfor %}
+      <p>DC lies at the center. Vertical stripes vary along columns, giving peaks on the horizontal frequency axis; horizontal stripes give vertical peaks. Diagonal stripes give diagonal peaks. Finer stripes move the peaks farther from the center. Real images have conjugate-symmetric spectra; the magnitude alone cannot reconstruct the image without phase.</p>
+      <p>The grayscale spectrum uses \(255\log(1+|X|)/\log(1+255N_1N_2)\), a fixed reference for 8-bit images of the same size.</p>
+      <p><strong>Try It:</strong> Compare the spectra of Peppers and Pirate. Look for directional structures and fine details.</p>
+    </details>
+    <details><summary>How Do Noise and Blur Change Spatial Frequencies?</summary>
+      <p>Blur suppresses fine spatial detail; noise introduces random variations. Compare the same image in each case.</p>
+      {% for example in faq.effects %}
+      <div class="ift-faq-example"><h3>{{ example.label }}</h3><div class="ift-faq-pair">
+        <figure><img src="{{ example.image }}" alt="{{ example.label }} image"><figcaption>Image</figcaption></figure>
+        <figure><img src="{{ example.spectrum }}" alt="{{ example.label }} Fourier spectrum"><figcaption>Fourier Spectrum</figcaption></figure>
+      </div></div>
+      {% endfor %}
+      <p>First, the image is convolved with a normalized Gaussian kernel:</p>
+      <p>\[h_{\sigma_b}[\mathbf n]=\frac{e^{-\|\mathbf n\|^2/(2\sigma_b^2)}}{\sum_{\mathbf l\in\mathcal S}e^{-\|\mathbf l\|^2/(2\sigma_b^2)}}\]</p>
+      <p>Here \(\mathcal S\) is the truncated kernel support. The blur uses reflected boundaries; \(\sigma_b=0\) leaves the image unchanged. Then independent standard normal samples are scaled by \(\sigma_n\):</p>
+      <p>\[\operatorname{Var}(\sigma_n z[\mathbf n])=\sigma_n^2\]</p>
+      <p>The samples stay fixed as the noise slider changes. The final image is clipped to 0–255 and rounded to integer intensities before taking its DFT. Before clipping and rounding, the ideal circular-convolution model gives \(Y=HX+N\). Reflection at boundaries also differs from circular convolution, so this relation is not exact for the displayed image. White noise adds approximately flat expected spectral power.</p>
+      <p><strong>Try It:</strong> Increase blur until fine texture disappears, then increase noise. Notice how high-frequency energy returns even though the original details do not.</p>
+    </details>
+    <details><summary>What Is Energy Compactness?</summary>
+      <p>How much of the image's energy lies near zero spatial frequency? By Parseval's theorem, the fraction of spectral energy in a centered region \(\mathcal R\) is also a fraction of spatial-domain energy:</p>
+      <p>\[\eta(\mathcal R)=\frac{\sum_{(k_1,k_2)\in\mathcal R}|X[k_1,k_2]|^2}{\sum_{k_1,k_2}|X[k_1,k_2]|^2}\]</p>
+      <div class="ift-faq-samples">
+        {% for region in faq.regions %}
+        <figure><div class="ift-faq-region"><img src="{{ faq.effects[0].spectrum }}" alt="Fourier spectrum with {% if region.width == 0 %}DC only{% else %}{{ region.width }} percent region{% endif %}"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="{{ region.start }}" y="{{ region.start }}" width="{{ region.extent }}" height="{{ region.extent }}" fill="#ffcf33" fill-opacity=".12" stroke="#ffcf33" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg></div><figcaption>{% if region.width == 0 %}DC Only{% else %}{{ region.width }}% Width{% endif %}<br>{{ region.energy }}% Energy</figcaption></figure>
+        {% endfor %}
+      </div>
+      <p>A steep initial rise means the image's energy is concentrated at low frequencies. The first region contains only the DC bin, which represents mean brightness and can dominate the energy fraction.</p>
+      <p><strong>Try It:</strong> Hover along the energy curve to see which frequency bins contribute. Compare a blurred image with a noisy image.</p>
+    </details>
+    <details><summary>How Does the Block DCT Work?</summary>
+      <p>Instead of transforming the whole image at once, the DCT represents each \(N\times N\) block \(\mathbf X\) as a weighted sum of cosine patterns, with \(\mathbf Y=\mathbf D_N\mathbf X\mathbf D_N^T\).</p>
+      <p>\[(D_N)_{k,n}=\alpha_k\cos\left(\frac{\pi(2n+1)k}{2N}\right)\]</p>
+      <p>\[\alpha_0=1/\sqrt N,\qquad \alpha_{k>0}=\sqrt{2/N}\]</p>
+      <div class="ift-faq-samples">
+        {% for example in faq.basis %}<figure><img src="{{ example.image }}" alt="DCT basis {{ example.label }}"><figcaption>{{ example.label }}</figcaption></figure>{% endfor %}
+      </div>
+      <p>The basis indices above are (vertical, horizontal). The upper-left coefficient is DC; moving right increases horizontal frequency, and moving down increases vertical frequency. The patterns use a signed grayscale mapping with mid-gray at zero, scaled separately to make their structure visible.</p>
+      <p><strong>Try It:</strong> Hover over the coefficient mask to see the cosine pattern of each frequency. Hover over the reconstructed image or tiled DCT image to inspect the corresponding pair of blocks.</p>
+    </details>
+    <details><summary>What Happens When Coefficients Are Discarded?</summary>
+      <p>The same binary mask \(\mathbf M\) is applied to every block. The inverse DCT reconstructs the image using only the selected frequencies:</p>
+      <p>\[\widehat{\mathbf X}=\mathbf D_N^T(\mathbf M\odot\mathbf Y)\mathbf D_N\]</p>
+      {% for example in faq.reconstructions %}
+      <div class="ift-faq-example"><h3>{{ example.label }}</h3><div class="ift-faq-pair">
+        <figure><img src="{{ faq.effects[0].image }}" alt="Original example image"><figcaption>Original Image</figcaption></figure>
+        <figure><img src="{{ example.image }}" alt="Reconstructed image"><figcaption>Reconstructed Image</figcaption></figure>
+      </div></div>
+      {% endfor %}
+      <p>DC alone gives the mean intensity of each block, producing visible block boundaries. Keeping more low frequencies restores smooth variation and eventually fine texture. Keeping every coefficient reconstructs the image up to numerical precision.</p>
+      <p>Click a block in the tiled DCT image to keep its DC coefficient and AC coefficients with magnitude at least 10% of its largest AC magnitude, excluding numerical residuals. The resulting mask applies to all blocks, not just the clicked block.</p>
+      <p>Coefficient Energy displays the log of the root-sum-square magnitude at each frequency index across blocks. Retained Energy uses squared coefficients, including edge padding. PSNR measures the error of the displayed 8-bit reconstruction on the original image extent:</p>
+      <p>\[\mathrm{PSNR}=10\log_{10}(255^2/\mathrm{MSE})\]</p>
+      <p>Identical images have infinite PSNR. This is coefficient selection, not a complete JPEG encoder: no quantization or entropy coding is performed.</p>
+      <p><strong>Try It:</strong> Select DC Only and change the block size. Then grow the square selection and observe which details return.</p>
+    </details>
+  </section>
+  <dialog id="ift-mask-editor" aria-labelledby="ift-editor-title">
+    <header class="ift-editor-header">
+      <h2 id="ift-editor-title">Coefficient Mask</h2>
+      <button type="button" id="ift-close-editor">Done</button>
+    </header>
+    <p>Choose a region on the overview, then toggle individual coefficients in the enlarged view</p>
+    <div class="ift-editor-grid">
+      <figure><figcaption>Overview</figcaption><canvas id="ift-editor-overview" width="768" height="768" tabindex="0" aria-label="Choose a region of the coefficient mask; arrow keys move between regions"></canvas></figure>
+      <figure><figcaption>Enlarged Region</figcaption><canvas id="ift-editor-detail" width="768" height="768" tabindex="0" aria-label="Edit individual coefficients; arrow keys move, space toggles"></canvas></figure>
+    </div>
+    <output id="ift-editor-selection"></output>
+  </dialog>
+  <canvas id="ift-basis" class="ift-hover-preview" width="128" height="128" aria-hidden="true" hidden></canvas>
+  <div id="ift-block-preview" class="ift-block-preview" aria-hidden="true" hidden>
+    <figure><canvas id="ift-coefficient-preview" width="8" height="8"></canvas><figcaption>DCT Block</figcaption></figure>
+    <figure><canvas id="ift-reconstruction-preview" width="8" height="8"></canvas><figcaption>Reconstructed Patch</figcaption></figure>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/image_frequency_transforms.js') }}"></script>
+{% endblock %}

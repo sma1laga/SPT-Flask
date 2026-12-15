@@ -35,6 +35,7 @@ from pages.inverse_laplace import inverse_laplace_bp
 # discrete
 from pages.discrete_plot_functions import discrete_plot_functions_bp
 from pages.dft_page import discrete_fourier_bp
+from pages.image_frequency_transforms import image_frequency_transforms_bp
 from pages.discrete_convolution import discrete_convolution_bp
 from pages.discrete_dynamic_convolution import discrete_dynamic_convolution_bp
 from pages.fft import fft_bp
@@ -290,6 +291,7 @@ def create_app():
     # Register discrete part
     app.register_blueprint(discrete_plot_functions_bp, url_prefix='/discrete/plot_functions')
     app.register_blueprint(discrete_fourier_bp, url_prefix="/discrete/dft")        
+    app.register_blueprint(image_frequency_transforms_bp, url_prefix="/discrete/image-frequency-transforms")
     app.register_blueprint(discrete_convolution_bp, url_prefix="/discrete/convolution")
     app.register_blueprint(discrete_dynamic_convolution_bp, url_prefix='/discrete/dynamic')
     app.register_blueprint(discrete_autocorrelation_bp, url_prefix='/discrete/autocorrelation')

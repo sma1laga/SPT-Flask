@@ -310,6 +310,9 @@
                 <li><a href="{{ url_for('discrete_fourier.show_dft') }}" class="sidebar-link{% if request.endpoint == 'discrete_fourier.show_dft' %} active{% endif %}">
                   DFT</a>
                 </li>
+                <li><a href="{{ url_for('image_frequency_transforms.page') }}" class="sidebar-link{% if request.endpoint == 'image_frequency_transforms.page' %} active{% endif %}">
+                  2D Fourier and DCT</a>
+                </li>
                 <li><a href="{{ url_for('transform_intuition.transform_intuition') }}" class="sidebar-link{% if request.endpoint == 'transform_intuition.transform_intuition' %} active{% endif %}">
                   Transform Intuition</a>
                 </li>
